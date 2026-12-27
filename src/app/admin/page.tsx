@@ -19,6 +19,7 @@ import {
   X,
   ShoppingBag,
   User,
+  Users,
 } from "lucide-react";
 import { CentroMandoTab } from "@/components/admin/CentroMandoTab";
 import { BifurcatedChatTab } from "@/components/admin/BifurcatedChatTab";
@@ -26,6 +27,7 @@ import { InventoryTab } from "@/components/admin/InventoryTab";
 import { CategoriesTab } from "@/components/admin/CategoriesTab";
 import { PosFinancesTab } from "@/components/admin/PosFinancesTab";
 import { OrdersTab } from "@/components/admin/OrdersTab";
+import { CustomersTab } from "@/components/admin/CustomersTab";
 import { SettingsGatewayTab } from "@/components/admin/SettingsGatewayTab";
 import { AuditTab } from "@/components/admin/AuditTab";
 import { LogoutButton } from "@/components/admin/LogoutButton";
@@ -34,12 +36,14 @@ import { AdminProfilePanel } from "@/components/admin/AdminProfilePanel";
 import { Toast, ToastProps } from "@/components/ui/Toast";
 import { obtenerConfiguracionTienda } from "@/actions/config";
 import { createClient } from "@/lib/supabase/client";
+import { useRealtimeStore } from "@/hooks/useRealtimeStore";
 
 
 
 type AdminTabId =
   | "centro_mando"
   | "encargos"
+  | "clientes"
   | "chats_bifurcados"
   | "inventario"
   | "categorias"
@@ -57,7 +61,7 @@ const BOTTOM_NAV: { id: AdminTabId; label: string; icon: React.ElementType }[] =
 
 export default function UnifiedAdminMasterSPA() {
   const [activeTab, setActiveTab] = useState<AdminTabId>("centro_mando");
-  const [tasaBcv, setTasaBcv] = useState<number>(64.5);
+  const [tasaBcv, setTasaBcv] = useState<number>(0);
   const [toast, setToast] = useState<Omit<ToastProps, "onClose"> | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isBcvModalOpen, setIsBcvModalOpen] = useState(false);
@@ -104,6 +108,21 @@ export default function UnifiedAdminMasterSPA() {
     });
   }, []);
 
+  useRealtimeStore("admin-config-realtime", [
+    {
+      table: "configuracion_tienda",
+      onChange: (payload) => {
+        const nueva = Number(payload?.new?.tasa_bcv);
+        if (Number.isFinite(nueva) && nueva > 0) {
+          setTasaBcv(nueva);
+          try {
+            localStorage.setItem("ocumare_tasa_bcv", String(nueva));
+          } catch {}
+        }
+      },
+    },
+  ]);
+
   function showToast(message: string, type: "success" | "error" | "info" = "info") {
     setToast({ message, type });
   }
@@ -119,13 +138,14 @@ export default function UnifiedAdminMasterSPA() {
 
   const navItems: { id: AdminTabId; label: string; icon: React.ElementType; badge?: string }[] = [
     { id: "centro_mando", label: "Centro de Mando", icon: LayoutDashboard },
-    { id: "encargos", label: "Gestión de Encargos", icon: ShoppingBag },
-    { id: "chats_bifurcados", label: "Gestor de Chats P2P", icon: MessageSquare, badge: "En Vivo" },
     { id: "inventario", label: "Inventario & Catálogo", icon: Package },
-    { id: "categorias", label: "Categorías al Vuelo", icon: Tag },
-    { id: "caja_finanzas", label: "Caja POS & Finanzas P&L", icon: DollarSign },
-    { id: "ajustes_gateway", label: "Pagos & Puntos Seguros", icon: Landmark },
-    { id: "auditoria", label: "Auditoría & Bitácora", icon: History },
+    { id: "encargos", label: "Pedidos / Ventas", icon: ShoppingBag },
+    { id: "clientes", label: "Clientes / CRM", icon: Users },
+    { id: "chats_bifurcados", label: "Chats P2P", icon: MessageSquare, badge: "En Vivo" },
+    { id: "categorias", label: "Categorías", icon: Tag },
+    { id: "caja_finanzas", label: "Caja POS & Finanzas", icon: DollarSign },
+    { id: "ajustes_gateway", label: "Configuración & Pagos", icon: Landmark },
+    { id: "auditoria", label: "Auditoría", icon: History },
   ];
 
   const activeLabel = navItems.find((n) => n.id === activeTab)?.label || activeTab;
@@ -308,6 +328,9 @@ export default function UnifiedAdminMasterSPA() {
             )}
             {activeTab === "encargos" && (
               <OrdersTab showToast={showToast} />
+            )}
+            {activeTab === "clientes" && (
+              <CustomersTab showToast={showToast} />
             )}
             {activeTab === "chats_bifurcados" && (
               <BifurcatedChatTab initialOrdenId={chatTargetOrdenId} showToast={showToast} />

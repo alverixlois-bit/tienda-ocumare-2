@@ -1,15 +1,25 @@
 import React from "react";
+import { redirect } from "next/navigation";
+import { getAdminSession } from "@/lib/supabase/auth";
 
 export const metadata = {
-  title: "Admin ERP Unificado — Control Total & Despachos | Encargos Boutique",
-  description: "Master Control ERP: Centro de Mando, Despachos, Chats Bifurcados, Caja POS y Finanzas P&L.",
+  title: "Panel ERP Unificado | Encargos Boutique",
+  description: "Control privado de Inventario, Pedidos, CRM, Finanzas y Configuración.",
+  robots: { index: false, follow: false },
 };
 
-export default function AdminLayout({
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const adminSession = await getAdminSession();
+  if (!adminSession) {
+    redirect("/login?error=unauthorized");
+  }
+
   return (
     <div className="min-h-screen bg-[#0F172A] text-slate-100 flex flex-col font-sans">
       {children}

@@ -133,29 +133,15 @@ export function CheckoutModal() {
     setUploadError("");
 
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const cleanBase = (file.name || "comprobante")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "-")
-        .slice(0, 20);
-      const fileName = `comprobante-${Date.now()}-${cleanBase}.${ext}`;
+      const { subirComprobantePago } = await import("@/services/orders.service");
+      const { path, error } = await subirComprobantePago(supabase, file);
 
-      let bucketName = "comprobantes";
-      let uploadRes = await supabase.storage.from(bucketName).upload(fileName, file);
-
-      if (uploadRes.error) {
-        bucketName = "productos";
-        uploadRes = await supabase.storage.from(bucketName).upload(fileName, file);
+      if (error || !path) {
+        throw new Error(error || "No se pudo subir el comprobante al almacenamiento privado.");
       }
 
-      if (uploadRes.error) {
-        throw new Error(uploadRes.error.message || "No se pudo subir a Supabase Storage.");
-      }
-
-      const { data: publicData } = supabase.storage.from(bucketName).getPublicUrl(fileName);
-      if (publicData?.publicUrl) {
-        setComprobanteUrl(publicData.publicUrl);
-      }
+      // Se guarda la ruta privada en bucket `comprobantes` (nunca se expone en el bucket público `productos`)
+      setComprobanteUrl(path);
     } catch (err: any) {
       console.error("Error subiendo comprobante:", err);
       setUploadError(err.message || "Error al subir comprobante a Supabase.");

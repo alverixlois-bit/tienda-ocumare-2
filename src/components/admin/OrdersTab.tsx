@@ -82,31 +82,13 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
   async function cargarOrdenes() {
     setLoading(true);
     try {
-      const tiendaId = process.env.NEXT_PUBLIC_TIENDA_ID || "11111111-1111-4111-8111-111111111111";
-      const { data: ordenesData } = await supabase.from("ordenes").select("*").order("created_at", { ascending: false });
-      if (ordenesData && ordenesData.length > 0) {
-        setOrdenes(ordenesData);
+      const { listarOrdenes } = await import("@/services/orders.service");
+      const { data, error } = await listarOrdenes(supabase);
+      if (error) {
+        showToast(`Error al cargar pedidos: ${error}`, "error");
+        setOrdenes([]);
       } else {
-        const { data: pedidosData } = await supabase.from("pedidos").select("*").order("created_at", { ascending: false });
-        if (pedidosData && pedidosData.length > 0) {
-          const mapped: OrdenRow[] = pedidosData.map((p) => ({
-            id: p.id, numero: (p as any).numero_orden || `PED-${p.id.slice(0, 8).toUpperCase()}`,
-            tienda_id: tiendaId, cliente_id: null,
-            cliente_nombre: p.cliente_nombre, cliente_telefono: p.cliente_telefono, cliente_email: null,
-            direccion_entrega: p.agencia_envio,
-            metodo_entrega: ((p.agencia_envio || "").toLowerCase().includes("mrw") ? "mrw" : "zoom") as "zoom" | "mrw",
-            modalidad_pago: "abono", estado: (p.estado_pago || "pendiente") as EstadoOrden,
-            moneda_base: "USD", tasa_cambio_bcv: "52.50",
-            subtotal_usd: "0.00", total_usd: "0.00", total_ves_exacto: "0.00", total_ves: "0.00",
-            monto_inicial_usd: "0.00", monto_inicial_ves: "0.00",
-            saldo_pendiente_usd: "0.00", saldo_pendiente_ves: "0.00",
-            redondeo_ves_entero: false, comprobante_url: p.comprobante_url || null,
-            referencia_pago: p.referencia_pago || null,
-            notas: `C.I: ${p.cliente_cedula}${p.referencia_pago ? ` | Ref: ${p.referencia_pago}` : ""}`,
-            created_at: p.created_at || new Date().toISOString(), updated_at: p.created_at || new Date().toISOString(),
-          }));
-          setOrdenes(mapped);
-        } else { setOrdenes([]); }
+        setOrdenes(data);
       }
     } catch (err) {
       console.error("Error al cargar pedidos:", err);

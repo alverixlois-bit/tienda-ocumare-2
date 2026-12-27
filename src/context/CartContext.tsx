@@ -41,13 +41,13 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
-  const [tasaBcv, setTasaBcv] = useState<number>(64.5);
+  const [tasaBcv, setTasaBcv] = useState<number>(0);
   const [tipoPago, setTipoPago] = useState<TipoPagoCart>("abono_50");
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  // Cargar tasa y carrito guardado desde localStorage
+  // Cargar carrito desde localStorage y tasa BCV oficial en vivo desde Supabase
   useEffect(() => {
     try {
       const savedTasa = localStorage.getItem("ocumare_tasa_bcv");
@@ -65,6 +65,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsHydrated(true);
     }
+
+    let activo = true;
+    import("@/lib/supabase/client").then(({ createClient }) => {
+      const supabase = createClient();
+      supabase
+        .from("configuracion_tienda")
+        .select("tasa_bcv")
+        .eq("id", 1)
+        .maybeSingle()
+        .then(({ data }) => {
+          const val = Number(data?.tasa_bcv);
+          if (activo && Number.isFinite(val) && val > 0) {
+            setTasaBcv(val);
+            try {
+              localStorage.setItem("ocumare_tasa_bcv", String(val));
+            } catch {}
+          }
+        });
+    });
+    return () => {
+      activo = false;
+    };
   }, []);
 
   // Guardar carrito en localStorage cuando cambie

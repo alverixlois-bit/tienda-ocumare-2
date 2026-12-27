@@ -8,10 +8,10 @@ import { formatoUSD, formatoVES, sanitizarNumero } from "@/utils/currency";
 // Muestra el catálogo en un layout limpio pensado para imprimir/exportar PDF
 export default function CatalogoPdfPage() {
   const [productos, setProductos] = useState<ProductoRow[]>([]);
-  const [tasaBcv, setTasaBcv] = useState(64.5);
+  const [tasaBcv, setTasaBcv] = useState(0);
   const [loading, setLoading] = useState(true);
   const [storeName, setStoreName] = useState("Encargos Boutique");
-  const [contacto, setContacto] = useState("wa.me/584129998877");
+  const [contacto, setContacto] = useState("");
   const [fecha] = useState(new Date().toLocaleDateString("es-VE", { year: "numeric", month: "long", day: "numeric" }));
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export default function CatalogoPdfPage() {
         // Cargar configuración
         const { data: conf } = await supabase.from("configuracion_tienda").select("*").limit(1).maybeSingle();
         const confAny = conf as any;
-        if (confAny?.tasa_bcv) setTasaBcv(parseFloat(String(confAny.tasa_bcv)) || 64.5);
+        if (confAny?.tasa_bcv) setTasaBcv(parseFloat(String(confAny.tasa_bcv)) || 0);
         if (confAny?.nombre_tienda) setStoreName(confAny.nombre_tienda);
         if (confAny?.whatsapp_principal) setContacto(`wa.me/${(confAny.whatsapp_principal || "").replace(/\D/g, "")}`);
 

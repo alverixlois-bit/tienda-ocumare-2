@@ -22,8 +22,8 @@ interface TasaBCVCardProps {
 }
 
 export function TasaBCVCard({ onTasaUpdated, showToast }: TasaBCVCardProps) {
-  const [tasaActual, setTasaActual] = useState<number>(52.5);
-  const [tasaInput, setTasaInput] = useState<string>("52.5000");
+  const [tasaActual, setTasaActual] = useState<number>(0);
+  const [tasaInput, setTasaInput] = useState<string>("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [cargandoInicial, setCargandoInicial] = useState<boolean>(true);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);

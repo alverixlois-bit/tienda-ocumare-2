@@ -27,10 +27,13 @@ import { ProductModal } from "./ProductModal";
 import { SocialStoryModal } from "./SocialStoryModal";
 import { convertirUsdaVes, formatoUSD, formatoVES, sanitizarNumero } from "@/utils/currency";
 import { obtenerCategorias } from "@/actions/categories";
+import { listarProductos } from "@/services/catalog.service";
+import { useRealtimeStore } from "@/hooks/useRealtimeStore";
 import {
   eliminarProducto as eliminarProductoAction,
   actualizarPrioridadProducto,
   importarProductosMasivoAction,
+  toggleEstadoProducto,
 } from "@/actions/products";
 
 interface InventoryTabProps {
@@ -63,33 +66,31 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
     cargarDatos();
   }, []);
 
+  useRealtimeStore("admin-inventario-realtime", [
+    { table: "productos", onChange: () => { cargarDatos(); } },
+    { table: "categorias", onChange: () => { cargarDatos(); } },
+  ]);
+
   async function cargarDatos() {
     setLoading(true);
     try {
-      const tiendaId = process.env.NEXT_PUBLIC_TIENDA_ID || "11111111-1111-4111-8111-111111111111";
+      const [catData, prodRes] = await Promise.all([
+        obtenerCategorias(false),
+        listarProductos(supabase, { soloActivos: false }),
+      ]);
 
-      // 1. Cargar Categorías
-      const catData = await obtenerCategorias(false);
       setCategorias(Array.isArray(catData) ? catData : []);
 
-      // 2. Cargar Productos
-      let { data: prodData, error: prodErr } = await supabase
-        .from("productos")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (prodData && prodData.length > 0) {
-        setProductos(prodData);
+      if (prodRes.error) {
+        showToast(`Error al cargar inventario: ${prodRes.error}`, "error");
       } else {
-        setProductos([]);
-      }
-
-      if (prodErr) {
-        console.warn("Aviso al consultar productos:", prodErr.message);
+        setProductos(prodRes.data);
       }
     } catch (err: unknown) {
-      console.error("Error al cargar inventario:", err);
-      const msg = err && typeof err === "object" && "message" in err ? String((err as any).message) : "Error al conectar con Supabase";
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? String((err as any).message)
+          : "Error al conectar con Supabase";
       showToast(`Error al cargar inventario: ${msg}`, "error");
     } finally {
       setLoading(false);
@@ -99,35 +100,25 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
   async function toggleActivo(prod: ProductoRow) {
     const nombreMostrar = prod.titulo || prod.nombre || "Producto";
     const nuevoEstado = !prod.activo;
-    // Optimistic update
     setProductos((prev) =>
       prev.map((p) => (p.id === prod.id ? { ...p, activo: nuevoEstado } : p))
     );
 
-    try {
-      const { error } = await supabase
-        .from("productos")
-        .update({ activo: nuevoEstado, updated_at: new Date().toISOString() })
-        .eq("id", prod.id);
-
-      if (error) {
-        throw error;
-      }
-
-      showToast(
-        nuevoEstado
-          ? `"${nombreMostrar}" ahora está VISIBLE en el catálogo`
-          : `"${nombreMostrar}" ha sido OCULTADO del catálogo`,
-        "info"
-      );
-    } catch (err: unknown) {
-      // Revert
+    const res = await toggleEstadoProducto(prod.id, "activo", nuevoEstado);
+    if (!res.success) {
       setProductos((prev) =>
         prev.map((p) => (p.id === prod.id ? { ...p, activo: prod.activo } : p))
       );
-      const msg = err && typeof err === "object" && "message" in err ? String((err as any).message) : "Error al actualizar";
-      showToast(`Error al actualizar estado: ${msg}`, "error");
+      showToast(`Error al actualizar estado: ${res.error || "Permiso denegado"}`, "error");
+      return;
     }
+
+    showToast(
+      nuevoEstado
+        ? `"${nombreMostrar}" ahora está VISIBLE en el catálogo`
+        : `"${nombreMostrar}" ha sido OCULTADO del catálogo`,
+      "success"
+    );
   }
 
   async function eliminarProducto(id: string, titulo: string) {
@@ -156,15 +147,19 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
   }
 
   async function handleCambiarPrioridad(prodId: string, nuevaPrioridad: number) {
+    const previo = productos.find((p) => p.id === prodId);
     setProductos((prev) =>
-      prev.map((p) => (p.id === prodId ? { ...p, prioridad: nuevaPrioridad } as any : p))
+      prev.map((p) => (p.id === prodId ? ({ ...p, prioridad: nuevaPrioridad } as any) : p))
     );
-    try {
-      await actualizarPrioridadProducto(prodId, nuevaPrioridad);
-      showToast("Prioridad visual actualizada", "success");
-    } catch {
-      showToast("Error al guardar prioridad", "error");
+    const res = await actualizarPrioridadProducto(prodId, nuevaPrioridad);
+    if (!res.success) {
+      if (previo) {
+        setProductos((prev) => prev.map((p) => (p.id === prodId ? previo : p)));
+      }
+      showToast(`Error al guardar prioridad: ${res.error || "Error"}`, "error");
+      return;
     }
+    showToast("Prioridad visual actualizada", "success");
   }
 
   async function handleToggleOferta(prod: ProductoRow) {
@@ -172,15 +167,15 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
     setProductos((prev) =>
       prev.map((p) => (p.id === prod.id ? { ...p, en_oferta: nuevoEstado } : p))
     );
-    try {
-      await supabase
-        .from("productos")
-        .update({ en_oferta: nuevoEstado, updated_at: new Date().toISOString() })
-        .eq("id", prod.id);
-      showToast(nuevoEstado ? "Producto marcado en oferta" : "Oferta removida", "info");
-    } catch {
-      showToast("Error al actualizar oferta", "error");
+    const res = await toggleEstadoProducto(prod.id, "en_oferta", nuevoEstado);
+    if (!res.success) {
+      setProductos((prev) =>
+        prev.map((p) => (p.id === prod.id ? { ...p, en_oferta: prod.en_oferta } : p))
+      );
+      showToast(`Error al actualizar oferta: ${res.error || "Permiso denegado"}`, "error");
+      return;
     }
+    showToast(nuevoEstado ? "Producto marcado en oferta" : "Oferta removida", "success");
   }
 
   function exportToCsv() {

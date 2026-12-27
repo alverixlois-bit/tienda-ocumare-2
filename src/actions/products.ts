@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/auth";
 import { sanitizarNumero } from "@/utils/currency";
 import { registrarAccionAuditoria } from "@/lib/audit";
+import { extraerMensajeSupabase, normalizarProducto } from "@/services/catalog.service";
 
 export interface GuardarProductoPayload {
   id?: string;
@@ -26,6 +28,7 @@ export interface GuardarProductoPayload {
   en_oferta?: boolean;
   precio_oferta?: string | number | null;
   activo?: boolean;
+  unidad_medida?: string;
   tienda_id?: string;
 }
 
@@ -35,386 +38,254 @@ export interface ProductoActionResult {
   error?: string;
 }
 
-/**
- * Detecta si el mensaje de error de PostgreSQL / Supabase hace referencia
- * a una columna que no existe en la tabla.
- */
-function detectarColumnaInexistente(mensajeError: string): string | null {
-  if (!mensajeError) return null;
+function esUuidValido(valor: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
+}
 
-  // 1. PostgreSQL: column "xyz" of relation "productos" does not exist
-  const match1 = mensajeError.match(
-    /column\s+["']?([a-zA-Z0-9_]+)["']?\s+(?:of relation\s+["']?[a-zA-Z0-9_]+["']?\s*)?does not exist/i
-  );
-  if (match1 && match1[1]) return match1[1].toLowerCase();
-
-  // 2. PostgREST schema cache: Could not find the 'xyz' column of 'productos' in the schema cache
-  const match2 = mensajeError.match(/Could not find the ['"]([a-zA-Z0-9_]+)['"] column/i);
-  if (match2 && match2[1]) return match2[1].toLowerCase();
-
-  // 3. PostgREST: column "xyz" does not exist
-  const match3 = mensajeError.match(/column\s+["']([a-zA-Z0-9_]+)["']\s+does not exist/i);
-  if (match3 && match3[1]) return match3[1].toLowerCase();
-
-  // 4. Búsqueda de columnas comunes cuando se menciona error de columna
-  const camposConocidos = [
-    "imagen_url",
-    "imagenes",
-    "imagen",
-    "categoria_id",
-    "video_url",
-    "en_oferta",
-    "precio_oferta",
-    "moneda_base",
-    "precio_base",
-    "precio_usd",
-    "unidad_medida",
-    "permite_decimales",
-    "tienda_id",
-    "updated_at",
-    "prioridad",
-    "sku",
-    "tag_promo",
-    "caracteristicas",
-    "modo_uso",
-  ];
-
-  for (const campo of camposConocidos) {
-    if (
-      mensajeError.toLowerCase().includes(campo) &&
-      (mensajeError.toLowerCase().includes("does not exist") ||
-        mensajeError.toLowerCase().includes("schema cache") ||
-        mensajeError.toLowerCase().includes("not find"))
-    ) {
-      return campo;
-    }
-  }
-
-  return null;
+function revalidarRutas() {
+  revalidatePath("/admin");
+  revalidatePath("/catalogo");
+  revalidatePath("/");
 }
 
 /**
- * Extrae el mensaje de error exacto de Supabase o JavaScript.
+ * Crea o actualiza un producto en `public.productos` usando exactamente las columnas reales.
+ * Requiere sesión autenticada con rol de vendedor/admin (verificado aquí y en RLS).
  */
-function extraerMensajeError(err: unknown): string {
-  if (!err) return "Error desconocido";
-  if (typeof err === "string") return err;
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object") {
-    const obj = err as Record<string, any>;
-    const mensaje = obj.message || obj.error_description || obj.error;
-    const detalles = obj.details ? ` (${obj.details})` : "";
-    const hint = obj.hint ? ` - Sugerencia: ${obj.hint}` : "";
-    if (mensaje) {
-      return `${mensaje}${detalles}${hint}`;
-    }
-    try {
-      return JSON.stringify(err);
-    } catch {
-      return "Error devuelto por la base de datos Supabase";
-    }
-  }
-  return String(err);
-}
-
-/**
- * Server Action ultra-resiliente para crear o editar productos en Supabase.
- * - Soporta variantes de columnas para imagen: imagen_url, imagenes y imagen.
- * - Detecta columnas faltantes y las omite dinámicamente antes de reintentar.
- */
-export async function guardarProducto(payload: GuardarProductoPayload): Promise<ProductoActionResult> {
+export async function guardarProducto(
+  payload: GuardarProductoPayload
+): Promise<ProductoActionResult> {
   try {
+    const admin = await requireAdmin();
     const supabase = await createClient();
 
-    // 1. Sanitizar Nombre / Título
     const nombreFinal = (payload.nombre || payload.titulo || "").trim();
-    if (!nombreFinal) {
-      return { success: false, error: "El nombre o título del producto es obligatorio." };
+    if (!nombreFinal || nombreFinal.length < 2) {
+      return { success: false, error: "El nombre del producto debe tener al menos 2 caracteres." };
     }
 
-    // 2. Sanitizar Precios
     const precioNumerico = sanitizarNumero(payload.precio_usd ?? payload.precio_base, -1);
-    if (precioNumerico < 0) {
+    if (!Number.isFinite(precioNumerico) || precioNumerico < 0) {
       return { success: false, error: "El precio en USD debe ser un número válido mayor o igual a 0." };
     }
 
     const enOferta = Boolean(payload.en_oferta);
     const precioOfertaNum = enOferta
-      ? sanitizarNumero(payload.precio_oferta, 0)
+      ? sanitizarNumero(payload.precio_oferta, -1)
       : null;
 
-    // 3. Sanitizar Stock
-    const stockNumerico = Math.max(0, Math.floor(sanitizarNumero(payload.stock, 0)));
-
-    // 4. Sanitizar Imágenes: variantes imagen_url, imagenes (array) e imagen
-    const imagenUrl = payload.imagen_url?.trim() || payload.imagen?.trim() || "";
-    let imagenesArray: string[] = [];
-    if (Array.isArray(payload.imagenes) && payload.imagenes.length > 0) {
-      imagenesArray = payload.imagenes.filter((url) => typeof url === "string" && url.trim().length > 0);
-    } else if (imagenUrl) {
-      imagenesArray = [imagenUrl];
-    } else {
-      imagenesArray = [];
+    if (enOferta && (precioOfertaNum === null || precioOfertaNum <= 0)) {
+      return { success: false, error: "Ingresa un precio de oferta válido mayor a 0." };
     }
 
-    const tiendaId =
-      payload.tienda_id ||
-      process.env.NEXT_PUBLIC_TIENDA_ID ||
-      "00000000-0000-0000-0000-000000000001";
+    const stockNumerico = Math.max(0, Math.floor(sanitizarNumero(payload.stock, 0)));
+    const prioridadNumerica = Math.max(1, Math.min(999, Math.floor(sanitizarNumero(payload.prioridad, 1))));
 
-    // 5. Sanitizar categoria_id (si no es UUID válido o está vacío, enviar null)
+    const imagenUrl = (payload.imagen_url || payload.imagen || "").trim();
+    const imagenesArray = Array.isArray(payload.imagenes)
+      ? payload.imagenes.filter((u) => typeof u === "string" && u.trim().length > 0)
+      : imagenUrl
+      ? [imagenUrl]
+      : [];
+    const imagenPrincipal = imagenUrl || imagenesArray[0] || null;
+
     let categoriaId: string | null = null;
     if (payload.categoria_id && typeof payload.categoria_id === "string") {
       const cleanCat = payload.categoria_id.trim();
-      if (
-        cleanCat !== "" &&
-        cleanCat !== "all" &&
-        cleanCat !== "null" &&
-        cleanCat !== "undefined"
-      ) {
+      if (esUuidValido(cleanCat)) {
         categoriaId = cleanCat;
       }
     }
 
-    const activo = payload.activo ?? true;
-    const videoUrl = payload.video_url?.trim() || null;
-    const descripcion = payload.descripcion?.trim() || null;
-
-    // Construcción del payload inicial con todas las variantes conocidas
-    const currentPayload: Record<string, any> = {
-      tienda_id: tiendaId,
-      // Nombres
+    const dbPayload = {
       nombre: nombreFinal,
-      titulo: nombreFinal,
-      descripcion,
-      // Atributos Boutique Stitch
+      descripcion: payload.descripcion?.trim() || null,
       sku: payload.sku?.trim() || null,
-      prioridad: sanitizarNumero(payload.prioridad, 1),
+      prioridad: prioridadNumerica,
       tag_promo: payload.tag_promo?.trim() || null,
       caracteristicas: payload.caracteristicas?.trim() || null,
       modo_uso: payload.modo_uso?.trim() || null,
-      // Precios
-      precio_usd: precioNumerico,
-      precio_base: precioNumerico.toFixed(2),
-      moneda_base: "USD",
+      precio_usd: Number(precioNumerico.toFixed(2)),
+      precio_base: Number(precioNumerico.toFixed(2)),
       stock: stockNumerico,
-      activo,
-      // 1. Variantes de imagen requeridas
-      imagen_url: imagenUrl || null,
-      imagenes: imagenesArray,
-      imagen: imagenUrl || null,
-      // Multimedia y opciones
-      video_url: videoUrl,
+      categoria_id: categoriaId,
+      imagen_url: imagenPrincipal,
+      imagenes: imagenesArray.length > 0 ? imagenesArray : imagenPrincipal ? [imagenPrincipal] : [],
+      video_url: payload.video_url?.trim() || null,
       en_oferta: enOferta,
-      precio_oferta: precioOfertaNum !== null ? precioOfertaNum.toFixed(2) : null,
-      unidad_medida: "unidad",
-      permite_decimales: false,
+      es_oferta: enOferta,
+      precio_oferta: precioOfertaNum !== null ? Number(precioOfertaNum.toFixed(2)) : null,
+      precio_oferta_usd: precioOfertaNum !== null ? Number(precioOfertaNum.toFixed(2)) : null,
+      unidad_medida: payload.unidad_medida?.trim() || "unidad",
+      activo: payload.activo ?? true,
       updated_at: new Date().toISOString(),
     };
 
-    if (categoriaId !== null) {
-      currentPayload.categoria_id = categoriaId;
-    } else {
-      currentPayload.categoria_id = null;
-    }
+    const sb = supabase as any;
 
-    const maxRetries = 10;
-    let ultimoError: any = null;
-    let resultadoData: any = null;
-
-    // -------------------------------------------------------------------------
-    // MODO UPDATE
-    // -------------------------------------------------------------------------
     if (payload.id) {
-      for (let intento = 0; intento < maxRetries; intento++) {
-        const { data, error } = await supabase
-          .from("productos")
-          .update(currentPayload as any)
-          .eq("id", payload.id)
-          .select()
-          .maybeSingle();
-
-        if (!error) {
-          resultadoData = data;
-          ultimoError = null;
-          break;
-        }
-
-        ultimoError = error;
-        console.warn(`Intento ${intento + 1} de UPDATE falló:`, error.message);
-
-        // 2. Comprobar si falta alguna columna
-        const colFaltante = detectarColumnaInexistente(error.message);
-        if (colFaltante && colFaltante in currentPayload) {
-          console.warn(`Omitiendo columna inexistente '${colFaltante}' y reintentando...`);
-          delete currentPayload[colFaltante];
-          continue;
-        }
-
-        // Comprobar error específico de categoria_id (UUID syntax o constraint)
-        if (
-          (error.message || "").toLowerCase().includes("categoria_id") &&
-          "categoria_id" in currentPayload
-        ) {
-          console.warn("Omitiendo categoria_id del payload y reintentando...");
-          delete currentPayload.categoria_id;
-          continue;
-        }
-
-        // Si el error no es de columna faltante ni de categoria_id, detener bucle
-        break;
+      if (!esUuidValido(payload.id)) {
+        return { success: false, error: "ID de producto inválido." };
       }
 
-      if (ultimoError) {
+      const { data, error } = await sb
+        .from("productos")
+        .update(dbPayload)
+        .eq("id", payload.id)
+        .select("*")
+        .single();
+
+      if (error) {
         return {
           success: false,
-          error: `Error de Supabase: ${extraerMensajeError(ultimoError)}`,
+          error: `No se pudo actualizar en Supabase: ${extraerMensajeSupabase(error)}`,
         };
       }
 
       await registrarAccionAuditoria({
+        email: admin.email,
         accion: "producto_actualizado",
         tabla: "productos",
         registroId: payload.id,
-        detalles: {
-          titulo: payload.titulo,
-          precio_base: payload.precio_base,
-          stock: payload.stock,
-          categoria_id: payload.categoria_id,
-        },
+        detalles: { nombre: nombreFinal, precio_usd: dbPayload.precio_usd, stock: stockNumerico },
       });
 
       revalidarRutas();
-      return { success: true, data: resultadoData };
+      return { success: true, data: normalizarProducto(data) };
     }
 
-    // -------------------------------------------------------------------------
-    // MODO INSERT
-    // -------------------------------------------------------------------------
-    for (let intento = 0; intento < maxRetries; intento++) {
-      const { data, error } = await supabase
-        .from("productos")
-        .insert([currentPayload as any])
-        .select()
-        .maybeSingle();
+    const { data, error } = await sb
+      .from("productos")
+      .insert([dbPayload])
+      .select("*")
+      .single();
 
-      if (!error) {
-        resultadoData = data;
-        ultimoError = null;
-        break;
-      }
-
-      ultimoError = error;
-      console.warn(`Intento ${intento + 1} de INSERT falló:`, error.message);
-
-      // 2. Comprobar si falta alguna columna
-      const colFaltante = detectarColumnaInexistente(error.message);
-      if (colFaltante && colFaltante in currentPayload) {
-        console.warn(`Omitiendo columna inexistente '${colFaltante}' y reintentando...`);
-        delete currentPayload[colFaltante];
-        continue;
-      }
-
-      // Comprobar error específico de categoria_id
-      if (
-        (error.message || "").toLowerCase().includes("categoria_id") &&
-        "categoria_id" in currentPayload
-      ) {
-        console.warn("Omitiendo categoria_id del payload y reintentando...");
-        delete currentPayload.categoria_id;
-        continue;
-      }
-
-      // Si el error no es de columna faltante, detener bucle
-      break;
-    }
-
-    if (ultimoError) {
+    if (error) {
       return {
         success: false,
-        error: `Error de Supabase: ${extraerMensajeError(ultimoError)}`,
+        error: `No se pudo crear en Supabase: ${extraerMensajeSupabase(error)}`,
       };
     }
 
     await registrarAccionAuditoria({
+      email: admin.email,
       accion: "producto_creado",
       tabla: "productos",
-      registroId: (resultadoData as any)?.id,
-      detalles: {
-        titulo: payload.titulo,
-        precio_base: payload.precio_base,
-        stock: payload.stock,
-        categoria_id: payload.categoria_id,
-      },
+      registroId: data?.id,
+      detalles: { nombre: nombreFinal, precio_usd: dbPayload.precio_usd, stock: stockNumerico },
     });
 
     revalidarRutas();
-    return { success: true, data: resultadoData };
+    return { success: true, data: normalizarProducto(data) };
   } catch (err: unknown) {
-    const errorMsg = extraerMensajeError(err);
-    console.error("Excepción en guardarProducto:", err);
-    return { success: false, error: errorMsg };
+    return { success: false, error: extraerMensajeSupabase(err) };
   }
 }
 
-/**
- * Elimina un producto por su ID y revalida las rutas.
- */
+export async function toggleEstadoProducto(
+  id: string,
+  campo: "activo" | "en_oferta",
+  valor: boolean
+): Promise<ProductoActionResult> {
+  try {
+    const admin = await requireAdmin();
+    if (!esUuidValido(id)) {
+      return { success: false, error: "ID de producto inválido." };
+    }
+
+    const supabase = await createClient();
+    const updateData =
+      campo === "activo"
+        ? { activo: valor, updated_at: new Date().toISOString() }
+        : { en_oferta: valor, es_oferta: valor, updated_at: new Date().toISOString() };
+
+    const { data, error } = await (supabase as any)
+      .from("productos")
+      .update(updateData)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (error) {
+      return { success: false, error: extraerMensajeSupabase(error) };
+    }
+
+    await registrarAccionAuditoria({
+      email: admin.email,
+      accion: `producto_${campo}_${valor}`,
+      tabla: "productos",
+      registroId: id,
+      detalles: { [campo]: valor },
+    });
+
+    revalidarRutas();
+    return { success: true, data: normalizarProducto(data) };
+  } catch (err: unknown) {
+    return { success: false, error: extraerMensajeSupabase(err) };
+  }
+}
+
 export async function eliminarProducto(
   id: string,
   titulo?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const admin = await requireAdmin();
+    if (!esUuidValido(id)) {
+      return { success: false, error: "ID de producto inválido." };
+    }
+
     const supabase = await createClient();
     const { error } = await supabase.from("productos").delete().eq("id", id);
     if (error) {
-      return { success: false, error: error.message };
+      return { success: false, error: extraerMensajeSupabase(error) };
     }
 
     await registrarAccionAuditoria({
+      email: admin.email,
       accion: "producto_eliminado",
       tabla: "productos",
       registroId: id,
-      detalles: { id, titulo: titulo || "Producto" },
+      detalles: { id, nombre: titulo || "Producto" },
     });
 
     revalidarRutas();
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeError(err) };
+    return { success: false, error: extraerMensajeSupabase(err) };
   }
 }
 
-/**
- * Actualiza la prioridad visual de un producto para el orden en el catálogo.
- */
 export async function actualizarPrioridadProducto(
   id: string,
   prioridad: number
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await requireAdmin();
+    if (!esUuidValido(id)) {
+      return { success: false, error: "ID de producto inválido." };
+    }
+
     const supabase = await createClient();
-    const { error } = await supabase
+    const { error } = await (supabase as any)
       .from("productos")
-      .update({ prioridad, updated_at: new Date().toISOString() } as any)
+      .update({
+        prioridad: Math.max(1, Math.min(999, Math.floor(prioridad))),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", id);
 
     if (error) {
-      return { success: false, error: error.message };
+      return { success: false, error: extraerMensajeSupabase(error) };
     }
 
     revalidarRutas();
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeError(err) };
+    return { success: false, error: extraerMensajeSupabase(err) };
   }
 }
 
-/**
- * Importación masiva de productos desde CSV/Excel con resolución interactiva de duplicados:
- * - "sumar_stock": suma el nuevo stock al stock existente
- * - "omitir": mantiene el registro existente sin alterar
- */
 export async function importarProductosMasivoAction(
   productos: Array<{
     nombre: string;
@@ -431,18 +302,27 @@ export async function importarProductosMasivoAction(
   modoDuplicado: "sumar_stock" | "omitir" = "sumar_stock"
 ): Promise<{ success: boolean; creados: number; actualizados: number; omitidos: number; error?: string }> {
   try {
+    const admin = await requireAdmin();
     const supabase = await createClient();
-    const tiendaId =
-      process.env.NEXT_PUBLIC_TIENDA_ID || "00000000-0000-0000-0000-000000000001";
+    const sb = supabase as any;
 
     let creados = 0;
     let actualizados = 0;
     let omitidos = 0;
 
-    // Obtener productos existentes para cotejo por SKU o nombre
-    const { data: existentes } = await supabase
+    const { data: existentes, error: fetchErr } = await sb
       .from("productos")
-      .select("id, nombre, titulo, sku, stock");
+      .select("id, nombre, sku, stock");
+
+    if (fetchErr) {
+      return {
+        success: false,
+        creados: 0,
+        actualizados: 0,
+        omitidos: 0,
+        error: extraerMensajeSupabase(fetchErr),
+      };
+    }
 
     const listaExistente = Array.isArray(existentes) ? existentes : [];
 
@@ -451,10 +331,9 @@ export async function importarProductosMasivoAction(
       const nombreNorm = item.nombre.trim().toLowerCase();
       const skuNorm = (item.sku || "").trim().toLowerCase();
 
-      // Buscar duplicado
       const coincidencia = listaExistente.find((p: any) => {
         const pSku = (p.sku || "").trim().toLowerCase();
-        const pNom = (p.nombre || p.titulo || "").trim().toLowerCase();
+        const pNom = (p.nombre || "").trim().toLowerCase();
         return (skuNorm && pSku === skuNorm) || pNom === nombreNorm;
       });
 
@@ -462,21 +341,19 @@ export async function importarProductosMasivoAction(
         if (modoDuplicado === "omitir") {
           omitidos++;
           continue;
-        } else {
-          // Sumar stock
-          const stockActual = sanitizarNumero((coincidencia as any).stock, 0);
-          const nuevoStock = stockActual + Math.max(0, item.stock || 0);
-
-          await supabase
-            .from("productos")
-            .update({ stock: nuevoStock, updated_at: new Date().toISOString() } as any)
-            .eq("id", (coincidencia as any).id);
-
-          actualizados++;
         }
+        const nuevoStock =
+          Math.max(0, Math.floor(sanitizarNumero(coincidencia.stock, 0))) +
+          Math.max(0, Math.floor(sanitizarNumero(item.stock, 0)));
+
+        const { error: updErr } = await sb
+          .from("productos")
+          .update({ stock: nuevoStock, updated_at: new Date().toISOString() })
+          .eq("id", coincidencia.id);
+
+        if (!updErr) actualizados++;
       } else {
-        // Crear nuevo producto
-        await guardarProducto({
+        const res = await guardarProducto({
           nombre: item.nombre,
           sku: item.sku,
           precio_usd: item.precio_usd,
@@ -487,14 +364,14 @@ export async function importarProductosMasivoAction(
           caracteristicas: item.caracteristicas,
           modo_uso: item.modo_uso,
           imagen_url: item.imagen_url,
-          tienda_id: tiendaId,
           activo: true,
         });
-        creados++;
+        if (res.success) creados++;
       }
     }
 
     await registrarAccionAuditoria({
+      email: admin.email,
       accion: "importacion_masiva_productos",
       tabla: "productos",
       detalles: { total: productos.length, creados, actualizados, omitidos, modoDuplicado },
@@ -503,12 +380,12 @@ export async function importarProductosMasivoAction(
     revalidarRutas();
     return { success: true, creados, actualizados, omitidos };
   } catch (err: unknown) {
-    return { success: false, creados: 0, actualizados: 0, omitidos: 0, error: extraerMensajeError(err) };
+    return {
+      success: false,
+      creados: 0,
+      actualizados: 0,
+      omitidos: 0,
+      error: extraerMensajeSupabase(err),
+    };
   }
-}
-
-function revalidarRutas() {
-  revalidatePath("/admin");
-  revalidatePath("/catalogo");
-  revalidatePath("/");
 }

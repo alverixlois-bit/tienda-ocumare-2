@@ -25,7 +25,8 @@ import { OrderStatusTracker } from "@/components/pedido/OrderStatusTracker";
 import { PaymentDetailsBox } from "@/components/pedido/PaymentDetailsBox";
 import { WhatsAppReporterBox } from "@/components/pedido/WhatsAppReporterBox";
 import { OrderP2PChat } from "@/components/pedido/OrderP2PChat";
-import { DigitalReceiptModal } from "@/components/admin/DigitalReceiptModal";
+import { DigitalReceiptModal } from "@/components/shared/DigitalReceiptModal";
+import { obtenerOrdenPorCodigo } from "@/services/orders.service";
 import { formatoUSD, formatoVES } from "@/utils/currency";
 import { obtenerConfiguracionTienda, ConfiguracionTiendaData } from "@/actions/config";
 
@@ -105,7 +106,8 @@ export default function PedidoPage() {
     setLoading(true);
     try {
       const cleanId = decodeURIComponent(orderId || "").trim();
-      let encontrada: OrdenRow | null = null;
+      const { data: encontradaRpc } = await obtenerOrdenPorCodigo(supabase, cleanId);
+      let encontrada: OrdenRow | null = encontradaRpc;
 
       // 1. Buscar en tabla 'ordenes'
       // A. Si es UUID válido, buscar por id
@@ -194,7 +196,7 @@ export default function PedidoPage() {
             modalidad_pago: "abono",
             estado: (pedData.estado_pago || "pendiente") as any,
             moneda_base: "USD",
-            tasa_cambio_bcv: "52.50",
+            tasa_cambio_bcv: String((pedData as any).tasa_bcv_momento ?? 0),
             subtotal_usd: "0.00",
             total_usd: "0.00",
             total_ves_exacto: "0.00",

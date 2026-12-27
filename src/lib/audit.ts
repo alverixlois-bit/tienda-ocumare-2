@@ -9,8 +9,8 @@ export interface AuditoriaParams {
 }
 
 /**
- * Registra una acción de auditoría en la tabla `auditoria_logs` de Supabase.
- * Diseñado con tolerancia a fallos para no interrumpir operaciones principales.
+ * Registra una acción de auditoría en `public.auditoria_logs` usando las columnas reales:
+ * (usuario, accion, detalles, admin_id, admin_alias, created_at).
  */
 export async function registrarAccionAuditoria({
   email,
@@ -21,56 +21,42 @@ export async function registrarAccionAuditoria({
 }: AuditoriaParams): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-    // Intentar obtener el correo del admin autenticado si no fue especificado
-    let adminEmail = email;
-    if (!adminEmail) {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user?.email) {
-          adminEmail = user.email;
-        }
-      } catch {
-        // Ignorar si no hay sesión activa
-      }
+    let adminAlias: string | null = null;
+    if (user?.id) {
+      const { data: perfil } = await (supabase as any)
+        .from("perfiles_admin")
+        .select("alias")
+        .eq("id", user.id)
+        .maybeSingle();
+      adminAlias = perfil?.alias || null;
     }
 
-    if (!adminEmail) {
-      adminEmail = "admin@ocumarehub.com";
-    }
-
-    const payload: Record<string, any> = {
-      email: adminEmail,
-      accion,
+    const usuario = email || user?.email || "sistema";
+    const detallesJson = {
       tabla: tabla || null,
       registro_id: registroId !== undefined && registroId !== null ? String(registroId) : null,
-      detalles: typeof detalles === "string" ? { mensaje: detalles } : detalles,
-      created_at: new Date().toISOString(),
+      ...(typeof detalles === "string" ? { mensaje: detalles } : detalles || {}),
     };
 
-    // 1. Intentar inserción con todas las columnas
-    const { error } = await supabase.from("auditoria_logs").insert([payload as any]);
+    const { error } = await (supabase as any).from("auditoria_logs").insert({
+      usuario,
+      accion,
+      detalles: detallesJson,
+      admin_id: user?.id || null,
+      admin_alias: adminAlias,
+    });
 
-    // 2. Si falla por columnas que aún no se hayan migrado en Supabase
     if (error) {
-      console.warn("Aviso auditoría (reintentando con formato simplificado):", error.message);
-      const fallbackPayload = {
-        accion: `${accion} [${tabla || "sistema"}]`,
-        detalles: JSON.stringify({
-          email: adminEmail,
-          tabla,
-          registroId,
-          ...payload.detalles,
-        }),
-      };
-      await supabase.from("auditoria_logs").insert([fallbackPayload as any]);
+      console.warn("Aviso al registrar auditoría:", error.message);
+      return { success: false, error: error.message };
     }
 
     return { success: true };
   } catch (err: unknown) {
-    console.warn("Excepción al registrar auditoría:", err);
-    return { success: false, error: String(err) };
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }

@@ -22,6 +22,7 @@ import { sanitizarNumero } from "@/utils/currency";
 import { guardarProducto } from "@/actions/products";
 import { obtenerCategorias } from "@/actions/categories";
 import { createClient } from "@/lib/supabase/client";
+import { subirMultimediaProducto } from "@/services/catalog.service";
 
 interface ProductModalProps {
   isOpen: boolean;
@@ -206,38 +207,19 @@ export function ProductModal({
 
     try {
       const supabase = createClient();
-      const ext = file.name.split(".").pop() || (tipo === "imagen" ? "jpg" : "mp4");
-      const cleanBase = file.name
-        .substring(0, file.name.lastIndexOf(".") || file.name.length)
-        .replace(/[^a-zA-Z0-9_-]/g, "_")
-        .toLowerCase();
-      const fileName = `${tipo}s/${Date.now()}_${cleanBase}.${ext}`;
+      const { url, error } = await subirMultimediaProducto(supabase, file, tipo);
 
-      const { data, error } = await supabase.storage
-        .from("productos")
-        .upload(fileName, file, {
-          cacheControl: "3600",
-          upsert: true,
-        });
-
-      if (error) {
-        console.error("Error al subir a Supabase Storage:", error);
-        showToast(`Error al subir ${tipo}: ${error.message}`, "error");
+      if (error || !url) {
+        showToast(`Error al subir ${tipo}: ${error || "No se obtuvo URL pública"}`, "error");
         return;
       }
 
-      const { data: publicData } = supabase.storage
-        .from("productos")
-        .getPublicUrl(data.path);
-
-      if (publicData?.publicUrl) {
-        if (tipo === "imagen") {
-          setImagenUrl(publicData.publicUrl);
-          showToast("Imagen subida exitosamente a Supabase Storage", "success");
-        } else {
-          setVideoUrl(publicData.publicUrl);
-          showToast("Video subido exitosamente a Supabase Storage", "success");
-        }
+      if (tipo === "imagen") {
+        setImagenUrl(url);
+        showToast("Imagen subida exitosamente a Supabase Storage", "success");
+      } else {
+        setVideoUrl(url);
+        showToast("Video subido exitosamente a Supabase Storage", "success");
       }
     } catch (err: unknown) {
       const msg = extraerMensajeError(err);
@@ -665,7 +647,7 @@ export function ProductModal({
                         Haz clic aquí para seleccionar imagen desde tu computadora
                       </span>
                       <span className="text-[11px] text-slate-400 mt-0.5">
-                        Formatos soportados: JPG, PNG, WEBP (Hasta 10MB)
+                        Formatos soportados: JPG, PNG, WEBP, GIF (Máx. 5 MB)
                       </span>
                     </div>
                   )}
@@ -700,9 +682,8 @@ export function ProductModal({
                     src={imagenUrl}
                     alt="Vista previa"
                     className="w-12 h-12 object-cover rounded-lg border border-slate-700"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src =
-                        "https://placehold.co/100x100/1e293b/ffffff?text=Error+Img";
+                    onError={() => {
+                      showToast("No se pudo cargar la vista previa de la URL de imagen.", "error");
                     }}
                   />
                   <div>

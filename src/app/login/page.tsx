@@ -11,12 +11,18 @@ import {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/admin";
+  const rawNext = searchParams.get("next");
+  const nextUrl = rawNext && rawNext.startsWith("/admin") && !rawNext.startsWith("//") ? rawNext : "/admin";
+  const errorParam = searchParams.get("error");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    errorParam === "unauthorized"
+      ? "Tu cuenta no tiene permisos de vendedor/administrador para acceder al panel."
+      : null
+  );
   const [isPending, startTransition] = useTransition();
 
   // Biométrica
@@ -54,6 +60,12 @@ function LoginForm() {
               ? "Credenciales inválidas. Revisa tu correo y contraseña."
               : error.message
           );
+          return;
+        }
+        const { data: esAdmin, error: roleErr } = await (supabase as any).rpc("is_admin");
+        if (roleErr || !esAdmin) {
+          await supabase.auth.signOut();
+          setErrorMsg("Acceso restringido: esta cuenta no tiene rol de vendedor/administrador.");
           return;
         }
         router.push(nextUrl);
