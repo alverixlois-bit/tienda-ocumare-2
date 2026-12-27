@@ -28,6 +28,8 @@ export interface TiendaConfigPublica {
   binance_pay_email: string;
   binance_pay_id: string;
   otros_metodos_pago: string;
+  moneda_secundaria: string;
+  tasas_monedas: Record<string, number>;
   updated_at: string | null;
 }
 
@@ -70,6 +72,11 @@ export async function obtenerConfiguracionPublica(
         binance_pay_email: data.binance_pay_email || "",
         binance_pay_id: data.binance_pay_id || "",
         otros_metodos_pago: data.otros_metodos_pago || "",
+        moneda_secundaria: data.moneda_secundaria || "VES",
+        tasas_monedas:
+          data.tasas_monedas && typeof data.tasas_monedas === "object"
+            ? data.tasas_monedas
+            : { VES: Number(data.tasa_bcv) || 896.12 },
         updated_at: data.updated_at || null,
       },
       error: null,

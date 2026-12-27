@@ -20,12 +20,16 @@ import {
   X,
   FileSpreadsheet,
   Sparkles,
+  ScanBarcode,
+  QrCode,
 } from "lucide-react";
 import { ProductoRow, CategoriaRow } from "@/types/database.types";
 import { createClient } from "@/lib/supabase/client";
 import { ProductModal } from "./ProductModal";
 import { SocialStoryModal } from "./SocialStoryModal";
-import { convertirUsdaVes, formatoUSD, formatoVES, sanitizarNumero } from "@/utils/currency";
+import { BarcodeScannerModal } from "@/components/shared/BarcodeScannerModal";
+import { ThermalTicketModal, type ThermalTicketData } from "@/components/shared/ThermalTicketModal";
+import { formatoUSD, formatoMonedaSecundaria, getMonedaInfo, obtenerTasaMoneda, sanitizarNumero } from "@/utils/currency";
 import { obtenerCategorias } from "@/actions/categories";
 import { listarProductos } from "@/services/catalog.service";
 import { useRealtimeStore } from "@/hooks/useRealtimeStore";
@@ -38,16 +42,20 @@ import {
 
 interface InventoryTabProps {
   tasaBcv: number;
+  monedaSecundaria?: string;
+  tasasMonedas?: Record<string, number>;
   showToast: (msg: string, type: "success" | "error" | "info") => void;
 }
 
-export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
+export function InventoryTab({ tasaBcv, monedaSecundaria = "VES", tasasMonedas, showToast }: InventoryTabProps) {
   const [productos, setProductos] = useState<ProductoRow[]>([]);
   const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<"all" | "active" | "inactive">("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "active" | "inactive" | "reorder">("all");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [ticketData, setTicketData] = useState<ThermalTicketData | null>(null);
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -297,10 +305,14 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
     const matchesCategory =
       selectedCategory === "all" || prod.categoria_id === selectedCategory;
 
+    const stockNum = parseFloat(prod.stock ? prod.stock.toString() : "0");
+    const stockMinimo = Number((prod as any).stock_minimo ?? 3);
+
     const matchesStatus =
       filterStatus === "all" ||
       (filterStatus === "active" && Boolean(prod.activo)) ||
-      (filterStatus === "inactive" && !prod.activo);
+      (filterStatus === "inactive" && !prod.activo) ||
+      (filterStatus === "reorder" && stockNum <= stockMinimo);
 
     return matchesSearch && matchesCategory && matchesStatus;
   });
@@ -340,13 +352,24 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
 
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as "all" | "active" | "inactive")}
+            onChange={(e) => setFilterStatus(e.target.value as "all" | "active" | "inactive" | "reorder")}
             className="px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:border-cyan-500"
           >
             <option value="all">Todos los estados</option>
             <option value="active">Solo Activos</option>
             <option value="inactive">Solo Ocultos</option>
+            <option value="reorder">Por reponer (Stock bajo / agotado)</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            title="Escanear código de barras o SKU"
+            className="flex items-center gap-1.5 px-3 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[#84CC16] rounded-xl text-xs font-semibold transition-all"
+          >
+            <ScanBarcode className="w-4 h-4" />
+            <span className="hidden sm:inline">Escáner SKU</span>
+          </button>
 
           <button
             onClick={() => setIsImportModalOpen(true)}
@@ -437,9 +460,12 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProducts.map((prod) => {
             const precioNumerico = sanitizarNumero(prod.precio_base ?? prod.precio_usd, 0);
-            const precioVes = convertirUsdaVes(precioNumerico, tasaBcv);
             const stockNum = parseFloat(prod.stock ? prod.stock.toString() : "0");
-            const esStockBajo = stockNum <= 3;
+            const stockMinimo = Number((prod as any).stock_minimo ?? 3);
+            const esAgotado = stockNum <= 0;
+            const esStockBajo = stockNum > 0 && stockNum <= stockMinimo;
+            const precioMayor = Number((prod as any).precio_mayor_usd || 0);
+            const minMayor = Number((prod as any).min_cantidad_mayor || 6);
             const tituloMostrar = prod.titulo || prod.nombre || "Producto sin nombre";
             const imgMostrar = prod.imagen_url || (prod.imagenes && prod.imagenes[0]) || "";
 
@@ -505,12 +531,22 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
                         </span>
 
                         <span
-                          className={`inline-flex items-center gap-1 text-[10px] font-mono font-medium ${
-                            esStockBajo ? "text-red-400" : "text-slate-400"
+                          className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                            esAgotado
+                              ? "bg-red-500/15 text-red-400 border border-red-500/30"
+                              : esStockBajo
+                              ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              : "text-slate-400"
                           }`}
                         >
-                          {esStockBajo && <AlertTriangle className="w-3 h-3 text-red-400 inline" />}
-                          Stock: {stockNum} {prod.unidad_medida || "unidad"}
+                          {(esAgotado || esStockBajo) && (
+                            <AlertTriangle
+                              className={`w-3 h-3 inline ${
+                                esAgotado ? "text-red-400" : "text-amber-300"
+                              }`}
+                            />
+                          )}
+                          Stock: {stockNum} (Mín: {stockMinimo})
                         </span>
                       </div>
                     </div>
@@ -529,11 +565,16 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
 
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 uppercase font-mono block">
-                        Tasa BCV ({tasaBcv.toFixed(2)})
+                        {getMonedaInfo(monedaSecundaria).codigo} ({obtenerTasaMoneda(monedaSecundaria, tasasMonedas, tasaBcv).toFixed(2)})
                       </span>
                       <span className="text-sm font-bold text-emerald-400 font-mono">
-                        {formatoVES(precioVes)}
+                        {formatoMonedaSecundaria(precioNumerico, monedaSecundaria, tasasMonedas, tasaBcv)}
                       </span>
+                      {precioMayor > 0 && (
+                        <span className="text-[10px] text-cyan-300 block font-mono">
+                          Mayor ({minMayor}+): {formatoUSD(precioMayor)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -569,6 +610,22 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
                       title={prod.en_oferta ? "Desactivar oferta" : "Activar oferta"}
                     >
                       <Flame className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTicketData({
+                          modo: "etiqueta",
+                          productoNombre: tituloMostrar,
+                          sku: (prod as any).sku || prod.id.slice(0, 8).toUpperCase(),
+                          precioUsd: precioNumerico,
+                        })
+                      }
+                      className="p-1 rounded-lg text-slate-400 hover:text-[#84CC16] transition-colors"
+                      title="Imprimir etiqueta QR / SKU"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
@@ -740,6 +797,34 @@ export function InventoryTab({ tasaBcv, showToast }: InventoryTabProps) {
           onClose={() => setStoryProduct(null)}
         />
       )}
+
+      <BarcodeScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={(code) => {
+          const q = code.trim().toLowerCase();
+          const encontrado = productos.find(
+            (p) =>
+              String((p as any).sku || "").trim().toLowerCase() === q ||
+              p.id.toLowerCase() === q ||
+              (p.nombre || "").toLowerCase().includes(q)
+          );
+          if (encontrado) {
+            setEditingProduct(encontrado);
+            setIsModalOpen(true);
+            showToast(`Producto encontrado: ${encontrado.nombre}`, "success");
+          } else {
+            setSearch(code);
+            showToast(`No hubo coincidencia exacta; filtrando por "${code}"`, "info");
+          }
+        }}
+      />
+
+      <ThermalTicketModal
+        isOpen={Boolean(ticketData)}
+        onClose={() => setTicketData(null)}
+        data={ticketData}
+      />
     </div>
   );
 }

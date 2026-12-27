@@ -73,6 +73,9 @@ export function ProductModal({
   const [categoriaId, setCategoriaId] = useState<string>("");
   const [precioBase, setPrecioBase] = useState("");
   const [costoUsd, setCostoUsd] = useState("0");
+  const [precioMayorUsd, setPrecioMayorUsd] = useState("");
+  const [minCantidadMayor, setMinCantidadMayor] = useState("6");
+  const [stockMinimo, setStockMinimo] = useState("3");
   const [variantesTexto, setVariantesTexto] = useState("");
   const [precioVesInput, setPrecioVesInput] = useState("");
   const [editandoVes, setEditandoVes] = useState(false);
@@ -123,6 +126,13 @@ export function ProductModal({
           : "0.00")
       );
       setCostoUsd(String((producto as any).costo_usd ?? "0"));
+      setPrecioMayorUsd(
+        (producto as any).precio_mayor_usd !== null && (producto as any).precio_mayor_usd !== undefined
+          ? String((producto as any).precio_mayor_usd)
+          : ""
+      );
+      setMinCantidadMayor(String((producto as any).min_cantidad_mayor ?? "6"));
+      setStockMinimo(String((producto as any).stock_minimo ?? "3"));
       setVariantesTexto(
         Array.isArray((producto as any).variantes)
           ? (producto as any).variantes.join(", ")
@@ -156,6 +166,9 @@ export function ProductModal({
       setCategoriaId("");
       setPrecioBase("");
       setCostoUsd("0");
+      setPrecioMayorUsd("");
+      setMinCantidadMayor("6");
+      setStockMinimo("3");
       setVariantesTexto("");
       setPrecioVesInput("");
       setUnidadMedida("unidad");
@@ -291,6 +304,9 @@ export function ProductModal({
         precio_usd: precioNum,
         precio_base: precioNum.toFixed(2),
         costo_usd: sanitizarNumero(costoUsd, 0),
+        precio_mayor_usd: precioMayorUsd.trim() ? sanitizarNumero(precioMayorUsd, 0) : null,
+        min_cantidad_mayor: sanitizarNumero(minCantidadMayor, 6),
+        stock_minimo: sanitizarNumero(stockMinimo, 3),
         variantes: variantesTexto
           .split(",")
           .map((v) => v.trim())
@@ -592,7 +608,49 @@ export function ProductModal({
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Stock Mínimo (Alerta)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={stockMinimo}
+                onChange={(e) => setStockMinimo(e.target.value)}
+                placeholder="3"
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Precio Mayor USD ($)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={precioMayorUsd}
+                onChange={(e) => setPrecioMayorUsd(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-cyan-300 font-mono text-sm focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Mín. Unidades Mayor
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={minCantidadMayor}
+                onChange={(e) => setMinCantidadMayor(e.target.value)}
+                placeholder="6"
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
                 Variantes / Tallas reales (opcional, separadas por coma)
               </label>

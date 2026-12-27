@@ -30,6 +30,7 @@ import { ImportInventoryTab } from "@/components/admin/ImportInventoryTab";
 import { ReportsExportTab } from "@/components/admin/ReportsExportTab";
 import { CategoriesTab } from "@/components/admin/CategoriesTab";
 import { PosFinancesTab } from "@/components/admin/PosFinancesTab";
+import { ReceivablesTab } from "@/components/admin/ReceivablesTab";
 import { OrdersTab } from "@/components/admin/OrdersTab";
 import { CustomersTab } from "@/components/admin/CustomersTab";
 import { SettingsGatewayTab } from "@/components/admin/SettingsGatewayTab";
@@ -54,6 +55,7 @@ type AdminTabId =
   | "reportes_exportar"
   | "categorias"
   | "caja_finanzas"
+  | "cuentas_cobrar"
   | "ajustes_gateway"
   | "auditoria";
 
@@ -68,6 +70,8 @@ const BOTTOM_NAV: { id: AdminTabId; label: string; icon: React.ElementType }[] =
 export default function UnifiedAdminMasterSPA() {
   const [activeTab, setActiveTab] = useState<AdminTabId>("centro_mando");
   const [tasaBcv, setTasaBcv] = useState<number>(0);
+  const [monedaSecundaria, setMonedaSecundaria] = useState<string>("VES");
+  const [tasasMonedas, setTasasMonedas] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<Omit<ToastProps, "onClose"> | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isBcvModalOpen, setIsBcvModalOpen] = useState(false);
@@ -84,10 +88,14 @@ export default function UnifiedAdminMasterSPA() {
       }
     } catch {}
 
-    obtenerConfiguracionTienda().then((conf) => {
+    obtenerConfiguracionTienda().then((conf: any) => {
       if (conf?.tasa_bcv) {
         const num = parseFloat(String(conf.tasa_bcv));
         if (!isNaN(num) && num > 0) setTasaBcv(num);
+      }
+      if (conf?.moneda_secundaria) setMonedaSecundaria(String(conf.moneda_secundaria));
+      if (conf?.tasas_monedas && typeof conf.tasas_monedas === "object") {
+        setTasasMonedas(conf.tasas_monedas);
       }
     });
 
@@ -125,6 +133,12 @@ export default function UnifiedAdminMasterSPA() {
             localStorage.setItem("ocumare_tasa_bcv", String(nueva));
           } catch {}
         }
+        if (payload?.new?.moneda_secundaria) {
+          setMonedaSecundaria(String(payload.new.moneda_secundaria));
+        }
+        if (payload?.new?.tasas_monedas && typeof payload.new.tasas_monedas === "object") {
+          setTasasMonedas(payload.new.tasas_monedas);
+        }
       },
     },
   ]);
@@ -151,6 +165,7 @@ export default function UnifiedAdminMasterSPA() {
     { id: "chats_bifurcados", label: "Chats P2P", icon: MessageSquare, badge: "En Vivo" },
     { id: "categorias", label: "Categorías", icon: Tag },
     { id: "caja_finanzas", label: "Caja POS & Finanzas", icon: DollarSign },
+    { id: "cuentas_cobrar", label: "Cuentas por Cobrar", icon: DollarSign },
     { id: "reportes_exportar", label: "Reportes & Exportar", icon: FileDown },
     { id: "ajustes_gateway", label: "Configuración & Pagos", icon: Landmark },
     { id: "auditoria", label: "Auditoría & Errores", icon: History },
@@ -344,7 +359,12 @@ export default function UnifiedAdminMasterSPA() {
               <BifurcatedChatTab initialOrdenId={chatTargetOrdenId} showToast={showToast} />
             )}
             {activeTab === "inventario" && (
-              <InventoryTab tasaBcv={tasaBcv} showToast={showToast} />
+              <InventoryTab
+                tasaBcv={tasaBcv}
+                monedaSecundaria={monedaSecundaria}
+                tasasMonedas={tasasMonedas}
+                showToast={showToast}
+              />
             )}
             {activeTab === "cargar_inventario" && (
               <ImportInventoryTab showToast={showToast} />
@@ -356,7 +376,20 @@ export default function UnifiedAdminMasterSPA() {
               <CategoriesTab showToast={showToast} />
             )}
             {activeTab === "caja_finanzas" && (
-              <PosFinancesTab tasaBcv={tasaBcv} showToast={showToast} />
+              <PosFinancesTab
+                tasaBcv={tasaBcv}
+                monedaSecundaria={monedaSecundaria}
+                tasasMonedas={tasasMonedas}
+                showToast={showToast}
+              />
+            )}
+            {activeTab === "cuentas_cobrar" && (
+              <ReceivablesTab
+                tasaBcv={tasaBcv}
+                monedaSecundaria={monedaSecundaria}
+                tasasMonedas={tasasMonedas}
+                showToast={showToast}
+              />
             )}
             {activeTab === "ajustes_gateway" && (
               <SettingsGatewayTab onTasaUpdated={(nt) => setTasaBcv(nt)} showToast={showToast} />

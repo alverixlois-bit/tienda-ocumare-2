@@ -1,6 +1,7 @@
 /**
  * Utilidades de exportación real en cliente para Excel (.xlsx), PDF (.pdf) y Word (.docx).
- * Usa exceljs, jspdf + jspdf-autotable y docx.
+ * En Excel (.xlsx), agrupa los registros por mes en pestañas separadas (máx. 31 caracteres)
+ * más una hoja inicial "Resumen" con totales acumulados.
  */
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
@@ -31,7 +32,26 @@ export interface ExportPayload {
   columns: ExportColumn[];
   rows: Record<string, any>[];
   summaryLines?: string[];
+  monthly?: {
+    sheetPrefix: string;
+    dateKey: string;
+  };
 }
+
+const MESES_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -44,37 +64,55 @@ function triggerDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-/**
- * Exporta un reporte tabular a Excel (.xlsx) con estilos y cabecera corporativa.
- */
-export async function exportToExcel(payload: ExportPayload): Promise<void> {
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "Tienda Ocumare 2 ERP";
-  wb.created = new Date();
+function sanitizeSheetName(raw: string, usedNames: Set<string>): string {
+  const cleaned = raw.replace(/[\\/*?:[\]]/g, " ").replace(/\s+/g, " ").trim() || "Hoja";
+  let candidate = cleaned.slice(0, 31);
+  let idx = 2;
+  while (usedNames.has(candidate)) {
+    const suffix = ` ${idx}`;
+    candidate = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`;
+    idx++;
+  }
+  usedNames.add(candidate);
+  return candidate;
+}
 
-  const ws = wb.addWorksheet("Reporte", {
-    views: [{ state: "frozen", ySplit: 4 }],
-  });
+function obtenerClaveMes(rawDate: unknown): { sortKey: string; label: string } {
+  if (!rawDate) return { sortKey: "0000-00", label: "Sin Fecha" };
+  const d = new Date(String(rawDate));
+  if (Number.isNaN(d.getTime())) return { sortKey: "0000-00", label: "Sin Fecha" };
+  const year = d.getFullYear();
+  const monthIdx = d.getMonth();
+  const sortKey = `${year}-${String(monthIdx + 1).padStart(2, "0")}`;
+  return { sortKey, label: `${MESES_ES[monthIdx]} ${year}` };
+}
 
-  // Título
-  ws.mergeCells(1, 1, 1, Math.max(payload.columns.length, 1));
+function llenarHojaTabular(
+  ws: ExcelJS.Worksheet,
+  title: string,
+  subtitle: string,
+  columns: ExportColumn[],
+  rows: Record<string, any>[],
+  summaryLines?: string[]
+) {
+  const colCount = Math.max(columns.length, 1);
+
+  ws.mergeCells(1, 1, 1, colCount);
   const titleCell = ws.getCell(1, 1);
-  titleCell.value = payload.title;
+  titleCell.value = title;
   titleCell.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF064E3B" } };
   titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   ws.getRow(1).height = 28;
 
-  // Subtítulo
-  ws.mergeCells(2, 1, 2, Math.max(payload.columns.length, 1));
+  ws.mergeCells(2, 1, 2, colCount);
   const subCell = ws.getCell(2, 1);
-  subCell.value = payload.subtitle || `Generado: ${new Date().toLocaleString("es-VE")}`;
+  subCell.value = subtitle;
   subCell.font = { italic: true, size: 10, color: { argb: "FF334155" } };
   ws.getRow(2).height = 20;
 
-  // Encabezados en fila 4
   const headerRow = ws.getRow(4);
-  payload.columns.forEach((col, idx) => {
+  columns.forEach((col, idx) => {
     const cell = headerRow.getCell(idx + 1);
     cell.value = col.header;
     cell.font = { bold: true, size: 11, color: { argb: "FF14532D" } };
@@ -84,25 +122,94 @@ export async function exportToExcel(payload: ExportPayload): Promise<void> {
   });
   headerRow.height = 24;
 
-  // Filas de datos
-  payload.rows.forEach((r, rowIndex) => {
+  rows.forEach((r, rowIndex) => {
     const excelRow = ws.getRow(5 + rowIndex);
-    payload.columns.forEach((col, colIndex) => {
+    columns.forEach((col, colIndex) => {
       const val = r[col.key];
-      excelRow.getCell(colIndex + 1).value =
-        val === null || val === undefined ? "" : val;
+      excelRow.getCell(colIndex + 1).value = val === null || val === undefined ? "" : val;
     });
   });
 
-  // Resumen al final si existe
-  if (payload.summaryLines && payload.summaryLines.length > 0) {
-    let startRow = 6 + payload.rows.length;
-    payload.summaryLines.forEach((line) => {
+  if (summaryLines && summaryLines.length > 0) {
+    let startRow = 6 + rows.length;
+    summaryLines.forEach((line) => {
       const cell = ws.getCell(startRow, 1);
       cell.value = line;
       cell.font = { bold: true, size: 10, color: { argb: "FF064E3B" } };
       startRow++;
     });
+  }
+}
+
+/**
+ * Exporta un reporte tabular a Excel (.xlsx) con hoja "Resumen" + una pestaña por cada mes.
+ */
+export async function exportToExcel(payload: ExportPayload): Promise<void> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Tienda Ocumare 2 ERP";
+  wb.created = new Date();
+
+  const subtitle = payload.subtitle || `Generado: ${new Date().toLocaleString("es-VE")}`;
+  const usedNames = new Set<string>();
+
+  if (payload.monthly) {
+    const { sheetPrefix, dateKey } = payload.monthly;
+    const grupos = new Map<string, { sortKey: string; label: string; rows: Record<string, any>[] }>();
+
+    for (const row of payload.rows) {
+      const { sortKey, label } = obtenerClaveMes(row[dateKey]);
+      const actual = grupos.get(sortKey);
+      if (actual) {
+        actual.rows.push(row);
+      } else {
+        grupos.set(sortKey, { sortKey, label, rows: [row] });
+      }
+    }
+
+    const gruposOrdenados = Array.from(grupos.values()).sort((a, b) =>
+      b.sortKey.localeCompare(a.sortKey)
+    );
+
+    // 1. Hoja "Resumen"
+    const wsResumen = wb.addWorksheet(sanitizeSheetName("Resumen", usedNames), {
+      views: [{ state: "frozen", ySplit: 4 }],
+    });
+    const resumenRows = gruposOrdenados.map((g) => ({
+      mes: g.label,
+      registros: g.rows.length,
+    }));
+    llenarHojaTabular(
+      wsResumen,
+      `${payload.title} — Resumen`,
+      subtitle,
+      [
+        { header: "Mes", key: "mes", width: 24 },
+        { header: "Cantidad de Registros", key: "registros", width: 24 },
+      ],
+      resumenRows,
+      payload.summaryLines
+    );
+
+    // 2. Una pestaña por cada mes (máx. 31 chars, ej: "Inventario Mayo 2026")
+    for (const g of gruposOrdenados) {
+      const sheetTitle = sanitizeSheetName(`${sheetPrefix} ${g.label}`, usedNames);
+      const wsMes = wb.addWorksheet(sheetTitle, {
+        views: [{ state: "frozen", ySplit: 4 }],
+      });
+      llenarHojaTabular(
+        wsMes,
+        `${payload.title} (${g.label})`,
+        subtitle,
+        payload.columns,
+        g.rows,
+        [`Registros en ${g.label}: ${g.rows.length}`]
+      );
+    }
+  } else {
+    const ws = wb.addWorksheet(sanitizeSheetName("Reporte", usedNames), {
+      views: [{ state: "frozen", ySplit: 4 }],
+    });
+    llenarHojaTabular(ws, payload.title, subtitle, payload.columns, payload.rows, payload.summaryLines);
   }
 
   const buffer = await wb.xlsx.writeBuffer();

@@ -20,8 +20,9 @@ import {
   Coins,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { formatoUSD, formatoVES } from "@/utils/currency";
+import { formatoUSD, formatoVES, formatoMonedaSecundaria } from "@/utils/currency";
 import { registrarMovimientoCajaAction, actualizarPresenciaAdminAction } from "@/actions/orders";
+import { PosQuickTools } from "./PosQuickTools";
 
 interface MovimientoItem {
   id: string;
@@ -48,10 +49,12 @@ const DEFAULT_PERSONAL: PersonalItem[] = [];
 
 interface PosFinancesTabProps {
   tasaBcv: number;
+  monedaSecundaria?: string;
+  tasasMonedas?: Record<string, number>;
   showToast: (msg: string, type: "success" | "error" | "info") => void;
 }
 
-export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
+export function PosFinancesTab({ tasaBcv, monedaSecundaria = "VES", tasasMonedas, showToast }: PosFinancesTabProps) {
   const [movimientos, setMovimientos] = useState<MovimientoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [periodoGrafico, setPeriodoGrafico] = useState<"diario" | "semanal" | "mensual">("semanal");
@@ -187,6 +190,14 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
 
   return (
     <div className="space-y-6">
+      <PosQuickTools
+        tasaBcv={tasaBcv}
+        monedaSecundaria={monedaSecundaria}
+        tasasMonedas={tasasMonedas}
+        movimientosHoy={movimientos}
+        onVentaRegistrada={cargarMovimientos}
+        showToast={showToast}
+      />
       
       {/* 1. Resumen P&L (Profit & Loss) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

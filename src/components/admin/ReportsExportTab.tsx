@@ -72,9 +72,10 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           totalValorVentaUsd += precio * stock;
 
           return {
+            raw_fecha: p.updated_at || p.created_at,
             sku: p.sku || "—",
             nombre: p.nombre,
-            categoria: catMap.get(p.categoria_id || "") || "Sin categoría",
+            categoria: catMap.get(p.categoria_id || "") || "General / Sin Clasificar",
             precio_usd: precio.toFixed(2),
             costo_usd: costo.toFixed(2),
             precio_ves: tasaBcv > 0 ? (precio * tasaBcv).toFixed(2) : "0.00",
@@ -88,6 +89,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           fileName: `inventario-completo-${fechaSufijo}`,
           title: "Inventario Completo de Productos",
           subtitle: `Tasa BCV: Bs. ${tasaBcv.toFixed(2)} | Generado: ${new Date().toLocaleString("es-VE")}`,
+          monthly: { sheetPrefix: "Inventario", dateKey: "raw_fecha" },
           columns: [
             { header: "SKU", key: "sku", width: 14 },
             { header: "Nombre", key: "nombre", width: 28 },
@@ -119,6 +121,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           fileName: `pedidos-ventas-pagos-${fechaSufijo}`,
           title: "Reporte de Compras, Ventas, Pedidos y Pagos",
           subtitle: `${rangoTexto} | Generado: ${new Date().toLocaleString("es-VE")}`,
+          monthly: { sheetPrefix: "Pedidos", dateKey: "raw_fecha" },
           columns: [
             { header: "Orden", key: "numero", width: 14 },
             { header: "Fecha", key: "fecha", width: 18 },
@@ -131,6 +134,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
             { header: "Estatus", key: "estatus", width: 16 },
           ],
           rows: filtradas.map((o) => ({
+            raw_fecha: o.created_at,
             numero: o.numero,
             fecha: new Date(o.created_at).toLocaleDateString("es-VE"),
             cliente: o.cliente_nombre,
@@ -170,6 +174,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           fileName: `finanzas-ganancia-real-${fechaSufijo}`,
           title: "Reporte Financiero (Ingresos, Egresos, Inversión y Ganancia Real)",
           subtitle: `${rangoTexto} | Generado: ${new Date().toLocaleString("es-VE")}`,
+          monthly: { sheetPrefix: "Finanzas", dateKey: "raw_fecha" },
           columns: [
             { header: "Fecha", key: "fecha", width: 18 },
             { header: "Tipo", key: "tipo", width: 12 },
@@ -180,6 +185,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
             { header: "Monto Bs.", key: "monto_ves", width: 16 },
           ],
           rows: filtrados.map((m) => ({
+            raw_fecha: m.created_at,
             fecha: new Date(m.created_at).toLocaleString("es-VE"),
             tipo: String(m.tipo).toUpperCase(),
             categoria: m.categoria,
@@ -206,6 +212,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           fileName: `errores-sistema-${fechaSufijo}`,
           title: "Reporte de Errores y Problemas del Sistema",
           subtitle: `${rangoTexto} | Generado: ${new Date().toLocaleString("es-VE")}`,
+          monthly: { sheetPrefix: "Errores", dateKey: "raw_fecha" },
           columns: [
             { header: "Fecha", key: "fecha", width: 20 },
             { header: "Módulo", key: "modulo", width: 18 },
@@ -214,6 +221,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
             { header: "Usuario", key: "usuario", width: 24 },
           ],
           rows: filtrados.map((e) => ({
+            raw_fecha: e.created_at,
             fecha: new Date(e.created_at).toLocaleString("es-VE"),
             modulo: e.modulo,
             severidad: e.severidad,
@@ -235,6 +243,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           fileName: `auditoria-sesiones-cambios-${fechaSufijo}`,
           title: "Historial de Auditoría, Modificaciones y Sesiones Admin",
           subtitle: `${rangoTexto} | Generado: ${new Date().toLocaleString("es-VE")}`,
+          monthly: { sheetPrefix: "Auditoria", dateKey: "raw_fecha" },
           columns: [
             { header: "Fecha", key: "fecha", width: 20 },
             { header: "Usuario", key: "usuario", width: 24 },
@@ -246,6 +255,7 @@ export function ReportsExportTab({ tasaBcv, showToast }: ReportsExportTabProps) 
           rows: filtrados.map((l) => {
             const det = l.detalles || {};
             return {
+              raw_fecha: l.created_at,
               fecha: new Date(l.created_at).toLocaleString("es-VE"),
               usuario: l.usuario,
               alias: l.admin_alias || "—",

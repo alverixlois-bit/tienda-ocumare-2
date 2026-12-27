@@ -33,9 +33,11 @@ import {
   guardarCanalContacto,
   eliminarCanalContacto,
   guardarMarcaTienda,
+  actualizarMultimonedaAction,
   type CuentaBancaria,
   type CanalContacto,
 } from "@/actions/config";
+import { CATALOGO_MONEDAS } from "@/utils/currency";
 import {
   guardarPuntoEntregaAction,
   eliminarPuntoEntregaAction,
@@ -303,6 +305,21 @@ export function SettingsGatewayTab({ onTasaUpdated, showToast }: SettingsGateway
   const [telefonoTienda, setTelefonoTienda] = useState("");
   const [savingMarca, setSavingMarca] = useState(false);
 
+  // Multimoneda (USD + 1 moneda secundaria activa)
+  const [monedaSecundaria, setMonedaSecundaria] = useState("VES");
+  const [tasasMonedas, setTasasMonedas] = useState<Record<string, number>>({
+    VES: 896.12,
+    EUR: 0.92,
+    COP: 4150,
+    BRL: 5.8,
+    CLP: 950,
+    MXN: 20.1,
+    ARS: 1030,
+    PEN: 3.75,
+    GBP: 0.79,
+  });
+  const [savingMoneda, setSavingMoneda] = useState(false);
+
   const supabase = createClient();
 
   useEffect(() => {
@@ -323,6 +340,10 @@ export function SettingsGatewayTab({ onTasaUpdated, showToast }: SettingsGateway
         if ((conf as any).nombre_tienda) setNombreTienda((conf as any).nombre_tienda);
         if ((conf as any).slogan) setSlogan((conf as any).slogan);
         if ((conf as any).telefono_tienda) setTelefonoTienda((conf as any).telefono_tienda);
+        if ((conf as any).moneda_secundaria) setMonedaSecundaria(String((conf as any).moneda_secundaria));
+        if ((conf as any).tasas_monedas && typeof (conf as any).tasas_monedas === "object") {
+          setTasasMonedas((prev) => ({ ...prev, ...(conf as any).tasas_monedas }));
+        }
       }
       await cargarPuntos();
     } catch (e) {
@@ -717,6 +738,75 @@ export function SettingsGatewayTab({ onTasaUpdated, showToast }: SettingsGateway
           </h2>
 
           <TasaBCVCard onTasaUpdated={onTasaUpdated} showToast={showToast} />
+
+          {/* Multimoneda: USD + 1 moneda secundaria activa (máximo 2 visibles) */}
+          <div className="p-5 bg-slate-800/50 rounded-2xl border border-slate-700 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-white">Multimoneda (Máximo 2 monedas visibles)</p>
+                <p className="text-xs text-slate-400">
+                  La moneda base siempre es USD ($). Elige la moneda secundaria activa para tienda, carrito y POS.
+                </p>
+              </div>
+              <select
+                value={monedaSecundaria}
+                onChange={(e) => setMonedaSecundaria(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-xs font-bold text-[#84CC16] outline-none"
+              >
+                {CATALOGO_MONEDAS.map((m) => (
+                  <option key={m.codigo} value={m.codigo}>
+                    {m.codigo} — {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {CATALOGO_MONEDAS.map((m) => (
+                <div key={m.codigo} className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700">
+                  <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                    1 USD = {m.codigo} ({m.simbolo})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={tasasMonedas[m.codigo] ?? m.tasaReferencia}
+                    onChange={(e) =>
+                      setTasasMonedas((prev) => ({
+                        ...prev,
+                        [m.codigo]: parseFloat(e.target.value) || 0,
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-[#84CC16]"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={savingMoneda}
+              onClick={async () => {
+                setSavingMoneda(true);
+                const res = await actualizarMultimonedaAction({
+                  moneda_secundaria: monedaSecundaria,
+                  tasas_monedas: tasasMonedas,
+                });
+                setSavingMoneda(false);
+                if (res.success) {
+                  if (tasasMonedas.VES && onTasaUpdated) onTasaUpdated(tasasMonedas.VES);
+                  showToast(`Moneda secundaria activa: ${monedaSecundaria}`, "success");
+                } else {
+                  showToast(res.error || "Error guardando multimoneda", "error");
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#064E3B] hover:bg-[#0D6E53] text-[#84CC16] border border-[#0D6E53] font-bold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            >
+              {savingMoneda ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar Moneda Secundaria y Tasas
+            </button>
+          </div>
 
           <div className="p-5 bg-slate-800/50 rounded-2xl border border-slate-700 space-y-4">
             <p className="text-sm font-bold text-slate-300">Datos de la Tienda</p>

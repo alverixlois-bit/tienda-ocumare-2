@@ -41,6 +41,8 @@ export interface ConfiguracionTiendaData {
   binance_pay_email?: string | null;
   binance_pay_id?: string | null;
   otros_metodos_pago?: string | null;
+  moneda_secundaria?: string;
+  tasas_monedas?: Record<string, number>;
 }
 
 export interface CuentaBancaria {
@@ -94,6 +96,8 @@ const COLUMNAS_CONFIG = new Set([
   "color_primario",
   "color_secundario",
   "mostrar_ofertas",
+  "moneda_secundaria",
+  "tasas_monedas",
 ]);
 
 export async function obtenerConfiguracionTienda(): Promise<ConfiguracionTiendaData> {
@@ -554,6 +558,45 @@ export async function eliminarCanalContacto(
 
     revalidarTodo();
     return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: extraerMensajeSupabase(err) };
+  }
+}
+
+export async function actualizarMultimonedaAction(params: {
+  moneda_secundaria: string;
+  tasas_monedas: Record<string, number>;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireAdmin();
+    const codigo = String(params.moneda_secundaria || "VES").toUpperCase();
+    const tasasLimpias: Record<string, number> = {};
+    for (const [k, v] of Object.entries(params.tasas_monedas || {})) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) {
+        tasasLimpias[k.toUpperCase()] = Number(n.toFixed(4));
+      }
+    }
+
+    const payload: Record<string, any> = {
+      moneda_secundaria: codigo,
+      tasas_monedas: tasasLimpias,
+    };
+    if (tasasLimpias.VES) {
+      payload.tasa_bcv = tasasLimpias.VES;
+    }
+
+    const res = await guardarEnConfiguracionTienda(payload);
+    if (res.success) {
+      await registrarAccionAuditoria({
+        email: admin.email,
+        accion: "multimoneda_actualizada",
+        tabla: "configuracion_tienda",
+        registroId: 1,
+        detalles: { moneda_secundaria: codigo, tasas_monedas: tasasLimpias },
+      });
+    }
+    return res;
   } catch (err: unknown) {
     return { success: false, error: extraerMensajeSupabase(err) };
   }

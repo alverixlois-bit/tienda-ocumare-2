@@ -4,17 +4,19 @@ import React, { useState, useEffect } from "react";
 import { ShoppingBag, Video, Check, Package, Flame, AlertCircle, Eye } from "lucide-react";
 import { ProductoRow } from "@/types/database.types";
 import {
-  convertirUsdaVes,
   formatoUSD,
-  formatoVES,
+  formatoMonedaSecundaria,
   sanitizarNumero,
   calcularAbono50,
+  type TasasMonedasMap,
 } from "@/utils/currency";
 import { useCart } from "@/context/CartContext";
 
 interface ProductCardProps {
   producto: ProductoRow;
   tasaBcv: number;
+  monedaSecundaria?: string;
+  tasasMonedas?: TasasMonedasMap;
   onOpenVideo?: (videoUrl: string, titulo: string) => void;
   onSelectProducto?: (producto: ProductoRow) => void;
 }
@@ -22,6 +24,8 @@ interface ProductCardProps {
 export function ProductCard({
   producto,
   tasaBcv,
+  monedaSecundaria = "VES",
+  tasasMonedas,
   onOpenVideo,
   onSelectProducto,
 }: ProductCardProps) {
@@ -50,8 +54,15 @@ export function ProductCard({
       ? precioOfertaNum
       : precioBaseNum;
 
-  const precioVes = tasaBcv > 0 ? convertirUsdaVes(precioFinalUsd, tasaBcv) : 0;
+  const textoSecundario = formatoMonedaSecundaria(
+    precioFinalUsd,
+    monedaSecundaria,
+    tasasMonedas,
+    tasaBcv
+  );
   const abonoUsd = calcularAbono50(precioFinalUsd);
+  const precioMayorUsd = Number((producto as any).precio_mayor_usd || 0);
+  const minMayor = Number((producto as any).min_cantidad_mayor || 6);
 
   const stockNum = parseFloat(producto.stock ? producto.stock.toString() : "0");
   const pocoStock = stockNum > 0 && stockNum <= 3;
@@ -158,9 +169,16 @@ export function ProductCard({
               {formatoUSD(precioFinalUsd)}
             </span>
             <span className="font-mono font-bold text-[10px] sm:text-[11px] text-amber-700">
-              {tasaBcv > 0 ? formatoVES(precioVes) : "—"}
+              {textoSecundario}
             </span>
           </div>
+
+          {precioMayorUsd > 0 && (
+            <div className="text-[10px] font-semibold text-emerald-700 flex items-center justify-between">
+              <span>Mayor ({minMayor}+ uds):</span>
+              <span className="font-mono font-bold">{formatoUSD(precioMayorUsd)}</span>
+            </div>
+          )}
 
           <div className="px-2.5 py-1.5 rounded-xl bg-[#84CC16]/15 border border-[#84CC16]/30 flex items-center justify-between text-[11px]">
             <span className="font-semibold text-[#14532D]">Abono 50%</span>

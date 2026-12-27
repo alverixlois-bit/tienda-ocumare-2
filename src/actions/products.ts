@@ -21,6 +21,9 @@ export interface GuardarProductoPayload {
   precio_usd?: string | number;
   precio_base?: string | number;
   costo_usd?: string | number;
+  precio_mayor_usd?: string | number | null;
+  min_cantidad_mayor?: string | number;
+  stock_minimo?: string | number;
   variantes?: string[];
   stock?: string | number;
   categoria_id?: string | null;
@@ -72,6 +75,12 @@ export async function guardarProducto(
       return { success: false, error: "El precio en USD debe ser un número válido mayor o igual a 0." };
     }
     const costoNumerico = Math.max(0, sanitizarNumero(payload.costo_usd, 0));
+    const precioMayorNum =
+      payload.precio_mayor_usd !== undefined && payload.precio_mayor_usd !== null && payload.precio_mayor_usd !== ""
+        ? Math.max(0, sanitizarNumero(payload.precio_mayor_usd, 0))
+        : null;
+    const minCantidadMayorNum = Math.max(2, Math.floor(sanitizarNumero(payload.min_cantidad_mayor, 6)));
+    const stockMinimoNum = Math.max(0, Math.floor(sanitizarNumero(payload.stock_minimo, 3)));
     const variantesLimpias = Array.isArray(payload.variantes)
       ? payload.variantes.map((v) => String(v).trim()).filter(Boolean)
       : [];
@@ -115,6 +124,9 @@ export async function guardarProducto(
       precio_usd: Number(precioNumerico.toFixed(2)),
       precio_base: Number(precioNumerico.toFixed(2)),
       costo_usd: Number(costoNumerico.toFixed(2)),
+      precio_mayor_usd: precioMayorNum !== null && precioMayorNum > 0 ? Number(precioMayorNum.toFixed(2)) : null,
+      min_cantidad_mayor: minCantidadMayorNum,
+      stock_minimo: stockMinimoNum,
       variantes: variantesLimpias,
       stock: stockNumerico,
       categoria_id: categoriaId,
@@ -432,6 +444,9 @@ export interface ExcelImportItem {
   categoria_id?: string | null;
   precio_usd: number;
   costo_usd?: number;
+  precio_mayor_usd?: number | null;
+  min_cantidad_mayor?: number;
+  stock_minimo?: number;
   stock: number;
   unidad_medida?: string;
   es_oferta?: boolean;
@@ -483,14 +498,14 @@ export async function importarProductosExcelAction(
         continue;
       }
 
-      // Resolver categoría por nombre o UUID
+      // Resolver categoría por nombre o UUID (fallback a "General / Sin Clasificar")
       let catId = item.categoria_id || null;
-      if (!catId && item.categoria_nombre?.trim()) {
-        const catNorm = item.categoria_nombre.trim().toLowerCase();
+      const catBuscada = (item.categoria_nombre?.trim() || "General / Sin Clasificar").toLowerCase();
+      if (!catId) {
         const encontrada = listaCategorias.find(
           (c: any) =>
-            String(c.nombre || "").trim().toLowerCase() === catNorm ||
-            String(c.slug || "").trim().toLowerCase() === catNorm
+            String(c.nombre || "").trim().toLowerCase() === catBuscada ||
+            String(c.slug || "").trim().toLowerCase() === catBuscada
         );
         if (encontrada) catId = encontrada.id;
       }
@@ -524,6 +539,9 @@ export async function importarProductosExcelAction(
           categoria_id: catId,
           precio_usd: item.precio_usd,
           costo_usd: item.costo_usd ?? 0,
+          precio_mayor_usd: item.precio_mayor_usd ?? null,
+          min_cantidad_mayor: item.min_cantidad_mayor ?? 6,
+          stock_minimo: item.stock_minimo ?? 3,
           stock: nuevoStock,
           unidad_medida: item.unidad_medida || "unidad",
           en_oferta: Boolean(item.es_oferta),
@@ -548,6 +566,9 @@ export async function importarProductosExcelAction(
           categoria_id: catId,
           precio_usd: item.precio_usd,
           costo_usd: item.costo_usd ?? 0,
+          precio_mayor_usd: item.precio_mayor_usd ?? null,
+          min_cantidad_mayor: item.min_cantidad_mayor ?? 6,
+          stock_minimo: item.stock_minimo ?? 3,
           stock: item.stock,
           unidad_medida: item.unidad_medida || "unidad",
           en_oferta: Boolean(item.es_oferta),

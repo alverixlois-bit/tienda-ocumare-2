@@ -16,6 +16,10 @@ interface CartContextType {
   items: CartItem[];
   tasaBcv: number;
   setTasaBcv: (tasa: number) => void;
+  monedaSecundaria: string;
+  setMonedaSecundaria: (moneda: string) => void;
+  tasasMonedas: Record<string, number>;
+  setTasasMonedas: (tasas: Record<string, number>) => void;
   tipoPago: TipoPagoCart;
   setTipoPago: (tipo: TipoPagoCart) => void;
   totalItems: number;
@@ -42,6 +46,8 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [tasaBcv, setTasaBcv] = useState<number>(0);
+  const [monedaSecundaria, setMonedaSecundaria] = useState<string>("VES");
+  const [tasasMonedas, setTasasMonedas] = useState<Record<string, number>>({});
   const [tipoPago, setTipoPago] = useState<TipoPagoCart>("abono_50");
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -71,16 +77,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       supabase
         .from("configuracion_tienda")
-        .select("tasa_bcv")
+        .select("tasa_bcv, moneda_secundaria, tasas_monedas")
         .eq("id", 1)
         .maybeSingle()
-        .then(({ data }) => {
+        .then(({ data }: any) => {
           const val = Number(data?.tasa_bcv);
           if (activo && Number.isFinite(val) && val > 0) {
             setTasaBcv(val);
             try {
               localStorage.setItem("ocumare_tasa_bcv", String(val));
             } catch {}
+          }
+          if (activo && data?.moneda_secundaria) {
+            setMonedaSecundaria(String(data.moneda_secundaria));
+          }
+          if (activo && data?.tasas_monedas && typeof data.tasas_monedas === "object") {
+            setTasasMonedas(data.tasas_monedas);
           }
         });
     });
@@ -134,14 +146,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems([]);
   }
 
-  // Cálculos financieros precisos con Decimal.js
+  // Cálculos financieros precisos con Decimal.js (incluye precio al mayor automático)
   const totalItems = items.reduce((acc, item) => acc + item.cantidad, 0);
 
   let subtotalUsdDec = new Decimal(0);
   items.forEach((item) => {
-    const precio = item.producto.en_oferta && item.producto.precio_oferta
+    const prodAny = item.producto as any;
+    const minMayor = Number(prodAny.min_cantidad_mayor || 6);
+    const precioMayor = Number(prodAny.precio_mayor_usd || 0);
+    const aplicaMayor = precioMayor > 0 && item.cantidad >= minMayor;
+
+    const precio = aplicaMayor
+      ? precioMayor
+      : item.producto.en_oferta && item.producto.precio_oferta
       ? item.producto.precio_oferta
-      : (item.producto.precio_usd ?? item.producto.precio_base);
+      : item.producto.precio_usd ?? item.producto.precio_base;
     const precioDec = new Decimal(precio || 0);
     subtotalUsdDec = subtotalUsdDec.plus(precioDec.times(item.cantidad));
   });
@@ -165,6 +184,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         items,
         tasaBcv,
         setTasaBcv,
+        monedaSecundaria,
+        setMonedaSecundaria,
+        tasasMonedas,
+        setTasasMonedas,
         tipoPago,
         setTipoPago,
         totalItems,

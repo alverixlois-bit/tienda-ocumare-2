@@ -15,7 +15,8 @@ export type RealtimeTable =
   | "chat_mensajes"
   | "finanzas_movimientos"
   | "auditoria_logs"
-  | "errores_sistema";
+  | "errores_sistema"
+  | "resenas";
 
 interface RealtimeHandler {
   table: RealtimeTable;

@@ -22,7 +22,7 @@ import {
 import { useCart } from "@/context/CartContext";
 import { createClient } from "@/lib/supabase/client";
 import { ProductoRow, CategoriaRow } from "@/types/database.types";
-import { formatoUSD } from "@/utils/currency";
+import { formatoUSD, formatoMonedaSecundaria, getMonedaInfo, obtenerTasaMoneda } from "@/utils/currency";
 import { listarProductos, listarCategorias } from "@/services/catalog.service";
 import { obtenerConfiguracionPublica, DEFAULT_STORE_NAME } from "@/services/config.service";
 import { useRealtimeStore } from "@/hooks/useRealtimeStore";
@@ -31,13 +31,12 @@ import { ProductDetailModal } from "@/components/catalogo/ProductDetailModal";
 import { CartDrawer } from "@/components/catalogo/CartDrawer";
 import { CheckoutModal } from "@/components/catalogo/CheckoutModal";
 import { VideoModal } from "@/components/catalogo/VideoModal";
-
-const NAV_ITEMS_NOTE = "solo_datos_reales";
+import { ReviewsSection } from "@/components/catalogo/ReviewsSection";
 
 type NavTab = "catalogo" | "encargos" | "abonar" | "chat";
 
 export default function StorefrontHomePage() {
-  const { tasaBcv, setTasaBcv, totalItems, subtotalUSD, setIsCartOpen } = useCart();
+  const { tasaBcv, setTasaBcv, monedaSecundaria, setMonedaSecundaria, tasasMonedas, setTasasMonedas, totalItems, subtotalUSD, setIsCartOpen } = useCart();
   const [productos, setProductos] = useState<ProductoRow[]>([]);
   const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
   const [nombreTienda, setNombreTienda] = useState<string>(DEFAULT_STORE_NAME);
@@ -79,11 +78,13 @@ export default function StorefrontHomePage() {
           localStorage.setItem("ocumare_tasa_bcv", String(data.tasa_bcv));
         } catch {}
       }
+      if (data.moneda_secundaria) setMonedaSecundaria(data.moneda_secundaria);
+      if (data.tasas_monedas) setTasasMonedas(data.tasas_monedas);
       if (data.nombre_tienda) setNombreTienda(data.nombre_tienda);
       const wa = (data.whatsapp_principal || data.telefono_tienda || "").replace(/\D/g, "");
       if (wa) setWhatsappTienda(wa);
     }
-  }, [setTasaBcv]);
+  }, [setTasaBcv, setMonedaSecundaria, setTasasMonedas]);
 
   const cargarDatos = useCallback(async () => {
     setLoading(true);
@@ -112,6 +113,12 @@ export default function StorefrontHomePage() {
         }
         if (payload?.new?.nombre_tienda) {
           setNombreTienda(String(payload.new.nombre_tienda));
+        }
+        if (payload?.new?.moneda_secundaria) {
+          setMonedaSecundaria(String(payload.new.moneda_secundaria));
+        }
+        if (payload?.new?.tasas_monedas && typeof payload.new.tasas_monedas === "object") {
+          setTasasMonedas(payload.new.tasas_monedas);
         }
       },
     },
@@ -179,9 +186,11 @@ export default function StorefrontHomePage() {
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#84CC16] animate-pulse shrink-0" />
             <span className="truncate">
-              Tasa BCV:{" "}
+              Tasa {getMonedaInfo(monedaSecundaria).codigo}:{" "}
               <strong className="text-[#84CC16] font-mono">
-                {tasaBcv > 0 ? `Bs. ${tasaBcv.toFixed(2)} / USD` : "Actualizando..."}
+                {obtenerTasaMoneda(monedaSecundaria, tasasMonedas, tasaBcv) > 0
+                  ? `${getMonedaInfo(monedaSecundaria).simbolo} ${obtenerTasaMoneda(monedaSecundaria, tasasMonedas, tasaBcv).toFixed(2)} / USD`
+                  : "Actualizando..."}
               </strong>
             </span>
             <span className="hidden md:inline text-white/40">•</span>
@@ -316,17 +325,19 @@ export default function StorefrontHomePage() {
               </div>
             </div>
 
-            {/* Tarjeta Tasa BCV — sin solapamiento en móvil ni PC */}
+            {/* Tarjeta Tasa Secundaria Activa (Máximo 2 monedas: USD + Secundaria) */}
             <div className="w-full md:w-auto md:min-w-[210px] shrink-0 bg-black/25 backdrop-blur-md border border-white/15 rounded-2xl p-4 sm:p-5 flex md:flex-col items-center justify-between md:justify-center text-left md:text-center gap-3">
               <div>
                 <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-widest block">
-                  Tasa Oficial BCV
+                  {monedaSecundaria === "VES" ? "Tasa Oficial BCV" : `Tasa ${getMonedaInfo(monedaSecundaria).nombre}`}
                 </span>
                 <span className="font-display font-black text-[#84CC16] text-2xl sm:text-3xl leading-none block mt-1">
-                  {tasaBcv > 0 ? tasaBcv.toFixed(2) : "—"}
+                  {obtenerTasaMoneda(monedaSecundaria, tasasMonedas, tasaBcv) > 0
+                    ? obtenerTasaMoneda(monedaSecundaria, tasasMonedas, tasaBcv).toFixed(2)
+                    : "—"}
                 </span>
                 <span className="text-[11px] text-white/65 font-mono block mt-1">
-                  Bs. / USD
+                  {getMonedaInfo(monedaSecundaria).simbolo} / USD
                 </span>
               </div>
 
@@ -460,6 +471,8 @@ export default function StorefrontHomePage() {
                 key={prod.id}
                 producto={prod}
                 tasaBcv={tasaBcv}
+                monedaSecundaria={monedaSecundaria}
+                tasasMonedas={tasasMonedas}
                 onSelectProducto={(p) => setProductoSeleccionado(p)}
                 onOpenVideo={(url, tit) => setVideoModalData({ url, titulo: tit })}
               />
@@ -467,7 +480,10 @@ export default function StorefrontHomePage() {
           </div>
         )}
 
-        {/* 6. Garantías (sin reseñas ficticias) */}
+        {/* 6. Opiniones Reales de Clientes (Supabase public.resenas) */}
+        {!loading && <ReviewsSection />}
+
+        {/* 7. Garantías */}
         {!loading && (
           <section className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[

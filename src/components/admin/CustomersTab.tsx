@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { Users, Search, RefreshCw, Phone, AlertCircle, DollarSign, ShoppingBag } from "lucide-react";
+import { Users, Search, RefreshCw, Phone, AlertCircle, ShoppingBag, Star, Check, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { listarOrdenes, consolidarClientesCRM, type ClienteResumenCRM } from "@/services/orders.service";
 import { useRealtimeStore } from "@/hooks/useRealtimeStore";
@@ -13,6 +13,7 @@ interface CustomersTabProps {
 
 export function CustomersTab({ showToast }: CustomersTabProps) {
   const [clientes, setClientes] = useState<ClienteResumenCRM[]>([]);
+  const [resenasPendientes, setResenasPendientes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -21,12 +22,22 @@ export function CustomersTab({ showToast }: CustomersTabProps) {
     setLoading(true);
     setErrorMsg(null);
     const supabase = createClient();
-    const { data, error } = await listarOrdenes(supabase);
+    const [{ data, error }, resenasRes] = await Promise.all([
+      listarOrdenes(supabase),
+      (supabase as any)
+        .from("resenas")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
     if (error) {
       setErrorMsg(error);
       showToast(`Error al cargar clientes CRM: ${error}`, "error");
     } else {
       setClientes(consolidarClientesCRM(data));
+    }
+    if (!resenasRes.error && Array.isArray(resenasRes.data)) {
+      setResenasPendientes(resenasRes.data);
     }
     setLoading(false);
   }, [showToast]);
@@ -37,7 +48,33 @@ export function CustomersTab({ showToast }: CustomersTabProps) {
 
   useRealtimeStore("crm-clientes-realtime", [
     { table: "ordenes", onChange: () => { cargarClientes(); } },
+    { table: "resenas", onChange: () => { cargarClientes(); } },
   ]);
+
+  async function toggleAprobarResena(id: string, aprobada: boolean) {
+    const supabase = createClient();
+    const { error } = await (supabase as any)
+      .from("resenas")
+      .update({ aprobada })
+      .eq("id", id);
+    if (error) {
+      showToast(`Error al moderar reseña: ${error.message}`, "error");
+      return;
+    }
+    showToast(aprobada ? "Reseña aprobada y publicada" : "Reseña ocultada", "success");
+    cargarClientes();
+  }
+
+  async function eliminarResena(id: string) {
+    const supabase = createClient();
+    const { error } = await (supabase as any).from("resenas").delete().eq("id", id);
+    if (error) {
+      showToast(`Error al eliminar reseña: ${error.message}`, "error");
+      return;
+    }
+    showToast("Reseña eliminada", "info");
+    cargarClientes();
+  }
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -185,6 +222,62 @@ export function CustomersTab({ showToast }: CustomersTabProps) {
           })}
         </div>
       )}
+
+      {/* Moderación de Reseñas Reales */}
+      <div className="pt-6 border-t border-slate-800 space-y-3">
+        <h4 className="text-sm font-bold text-white flex items-center gap-2">
+          <Star className="w-4 h-4 text-amber-400" />
+          Moderación de Opiniones Reales ({resenasPendientes.length})
+        </h4>
+        {resenasPendientes.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No hay opiniones enviadas por clientes todavía.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {resenasPendientes.map((r) => (
+              <div
+                key={r.id}
+                className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white">
+                    {r.nombre_cliente} {r.ciudad ? `(${r.ciudad})` : ""}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      r.aprobada
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : "bg-amber-500/15 text-amber-300"
+                    }`}
+                  >
+                    {r.aprobada ? "Publicada" : "Pendiente"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">{r.comentario}</p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleAprobarResena(r.id, !r.aprobada)}
+                    className="px-3 py-1.5 rounded-lg bg-[#064E3B] text-[#84CC16] text-[11px] font-bold inline-flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    {r.aprobada ? "Ocultar" : "Aprobar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => eliminarResena(r.id)}
+                    className="p-1.5 rounded-lg bg-red-950/50 text-red-400 hover:text-red-300"
+                    title="Eliminar reseña"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

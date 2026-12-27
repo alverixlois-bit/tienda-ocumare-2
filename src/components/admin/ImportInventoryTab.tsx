@@ -31,6 +31,8 @@ interface ParsedRowPreview {
   item?: ExcelImportItem;
 }
 
+const DEFAULT_CATEGORY_NAME = "General / Sin Clasificar";
+
 const RowSchema = z.object({
   nombre: z.string().trim().min(2, "Nombre obligatorio (mín. 2 caracteres)"),
   precio_usd: z.number().min(0, "Precio USD debe ser >= 0"),
@@ -40,10 +42,83 @@ const RowSchema = z.object({
   precio_oferta_usd: z.number().nullable(),
 });
 
+const HEADER_ALIASES: Record<string, string> = {
+  id: "id",
+  sku: "sku",
+  codigo: "sku",
+  codigo_sku: "sku",
+  nombre: "nombre",
+  producto: "nombre",
+  titulo: "nombre",
+  nombre_producto: "nombre",
+  descripcion: "descripcion",
+  detalle: "descripcion",
+  categoria: "categoria",
+  categoria_nombre: "categoria",
+  precio_usd: "precio_usd",
+  precio: "precio_usd",
+  precio_venta: "precio_usd",
+  costo_usd: "costo_usd",
+  costo: "costo_usd",
+  costo_unitario: "costo_usd",
+  precio_mayor_usd: "precio_mayor_usd",
+  precio_mayor: "precio_mayor_usd",
+  min_cantidad_mayor: "min_cantidad_mayor",
+  stock_minimo: "stock_minimo",
+  stock: "stock",
+  cantidad: "stock",
+  existencia: "stock",
+  unidad_medida: "unidad_medida",
+  unidad: "unidad_medida",
+  es_oferta: "es_oferta",
+  oferta: "es_oferta",
+  en_oferta: "es_oferta",
+  precio_oferta_usd: "precio_oferta_usd",
+  precio_oferta: "precio_oferta_usd",
+  tag_promo: "tag_promo",
+  tag: "tag_promo",
+  variantes: "variantes",
+  tallas: "variantes",
+  prioridad: "prioridad",
+  activo: "activo",
+  estado: "activo",
+  imagen_url: "imagen_url",
+  imagen: "imagen_url",
+};
+
+function normalizarHeader(raw: string): string {
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return HEADER_ALIASES[clean] || clean;
+}
+
+function esFilaResumen(valoresFila: string[]): boolean {
+  const joined = valoresFila.join(" ").trim().toLowerCase();
+  if (!joined) return true;
+  const primera = (valoresFila.find((v) => v.trim().length > 0) || "").trim().toLowerCase();
+  return (
+    primera.startsWith("total") ||
+    primera.startsWith("subtotal") ||
+    primera.startsWith("resumen") ||
+    primera.startsWith("inversion") ||
+    primera.startsWith("inversión") ||
+    primera.startsWith("valor comercial") ||
+    primera.startsWith("ganancia") ||
+    primera.startsWith("ingresos") ||
+    primera.startsWith("egresos") ||
+    primera.startsWith("nota:")
+  );
+}
+
 function parseBoolSiNo(val: unknown, fallback: boolean): boolean {
   if (typeof val === "boolean") return val;
   const s = String(val ?? "").trim().toLowerCase();
-  if (["si", "sí", "true", "1", "activo"].includes(s)) return true;
+  if (["si", "sí", "true", "1", "activo", "yes"].includes(s)) return true;
   if (["no", "false", "0", "inactivo"].includes(s)) return false;
   return fallback;
 }
@@ -96,10 +171,13 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
         { header: "sku", key: "sku", width: 16 },
         { header: "nombre", key: "nombre", width: 32 },
         { header: "descripcion", key: "descripcion", width: 36 },
-        { header: "categoria", key: "categoria", width: 24 },
+        { header: "categoria", key: "categoria", width: 26 },
         { header: "precio_usd", key: "precio_usd", width: 14 },
         { header: "costo_usd", key: "costo_usd", width: 14 },
+        { header: "precio_mayor_usd", key: "precio_mayor_usd", width: 16 },
+        { header: "min_cantidad_mayor", key: "min_cantidad_mayor", width: 18 },
         { header: "stock", key: "stock", width: 12 },
+        { header: "stock_minimo", key: "stock_minimo", width: 14 },
         { header: "unidad_medida", key: "unidad_medida", width: 16 },
         { header: "es_oferta", key: "es_oferta", width: 12 },
         { header: "precio_oferta_usd", key: "precio_oferta_usd", width: 18 },
@@ -118,16 +196,19 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
       });
       headerRow.height = 24;
 
-      // Fila guía de ejemplo vacía/editable (sin datos ficticios)
+      // Fila 2 de ejemplo neutro no-bloqueante
       ws.addRow({
         id: "",
         sku: "COD-001",
-        nombre: "Nombre del producto",
-        descripcion: "Descripción corta del producto",
-        categoria: categorias[0]?.nombre || "",
-        precio_usd: 0,
-        costo_usd: 0,
-        stock: 0,
+        nombre: "Ejemplo Producto (reemplazar antes de importar)",
+        descripcion: "Descripción del producto",
+        categoria: DEFAULT_CATEGORY_NAME,
+        precio_usd: 10.0,
+        costo_usd: 6.0,
+        precio_mayor_usd: 8.5,
+        min_cantidad_mayor: 6,
+        stock: 1,
+        stock_minimo: 3,
         unidad_medida: "unidad",
         es_oferta: "NO",
         precio_oferta_usd: "",
@@ -142,8 +223,16 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
       wsCats.columns = [
         { header: "Categoria_Nombre", key: "nombre", width: 32 },
         { header: "Slug", key: "slug", width: 28 },
+        { header: "Notas_Importacion", key: "nota", width: 52 },
       ];
-      categorias.forEach((c) => wsCats.addRow({ nombre: c.nombre, slug: c.slug || "" }));
+      wsCats.addRow({
+        nombre: DEFAULT_CATEGORY_NAME,
+        slug: "general",
+        nota: "IMPORTANTE: Reemplaza o elimina la fila 2 de ejemplo en 'Productos' antes de importar. Si dejas 'categoria' vacía, se asignará 'General / Sin Clasificar'.",
+      });
+      categorias
+        .filter((c) => c.nombre !== DEFAULT_CATEGORY_NAME)
+        .forEach((c) => wsCats.addRow({ nombre: c.nombre, slug: c.slug || "", nota: "" }));
 
       const buffer = await wb.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
@@ -180,15 +269,29 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
         return;
       }
 
-      const headerMap = new Map<string, number>();
-      ws.getRow(1).eachCell((cell, colNumber) => {
-        const key = cellToString(cell.value).toLowerCase();
-        if (key) headerMap.set(key, colNumber);
-      });
+      // Detección automática de la fila de encabezados dentro de las primeras 10 filas
+      let headerRowNum = -1;
+      let headerMap = new Map<string, number>();
 
-      if (!headerMap.has("nombre") || !headerMap.has("precio_usd")) {
+      const maxScan = Math.min(10, ws.rowCount);
+      for (let r = 1; r <= maxScan; r++) {
+        const candidateMap = new Map<string, number>();
+        ws.getRow(r).eachCell((cell, colNumber) => {
+          const norm = normalizarHeader(cellToString(cell.value));
+          if (norm && !candidateMap.has(norm)) {
+            candidateMap.set(norm, colNumber);
+          }
+        });
+        if (candidateMap.has("nombre") && candidateMap.has("precio_usd")) {
+          headerRowNum = r;
+          headerMap = candidateMap;
+          break;
+        }
+      }
+
+      if (headerRowNum === -1) {
         showToast(
-          "La plantilla debe tener al menos las columnas 'nombre' y 'precio_usd' en la fila 1.",
+          "No se detectaron los encabezados 'nombre' y 'precio_usd' en las primeras 10 filas.",
           "error"
         );
         return;
@@ -202,12 +305,18 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
       const resultados: ParsedRowPreview[] = [];
 
       ws.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return;
+        if (rowNumber <= headerRowNum) return;
+
+        const valoresFila: string[] = [];
+        row.eachCell((cell) => valoresFila.push(cellToString(cell.value)));
+
+        // Ignorar filas vacías o filas de totales/resumen al final
+        if (esFilaResumen(valoresFila)) return;
+
         const nombre = getVal(row, "nombre");
         const sku = getVal(row, "sku");
         const id = getVal(row, "id");
 
-        // Ignorar filas totalmente vacías o la fila de instrucción sin precio
         if (!nombre && !sku) return;
 
         const precioUsd = parseFloat(getVal(row, "precio_usd").replace(",", "."));
@@ -235,7 +344,12 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
           return;
         }
 
-        if (esOferta && (precioOfertaUsd === null || !Number.isFinite(precioOfertaUsd) || precioOfertaUsd >= precioUsd)) {
+        if (
+          esOferta &&
+          (precioOfertaUsd === null ||
+            !Number.isFinite(precioOfertaUsd) ||
+            precioOfertaUsd >= precioUsd)
+        ) {
           resultados.push({
             filaExcel: rowNumber,
             estado: "error",
@@ -258,6 +372,8 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
           ? variantesRaw.split(",").map((v) => v.trim()).filter(Boolean)
           : [];
 
+        const categoriaNombre = getVal(row, "categoria") || DEFAULT_CATEGORY_NAME;
+
         resultados.push({
           filaExcel: rowNumber,
           estado: existe ? "actualizar" : "nuevo",
@@ -266,9 +382,14 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
             sku: sku || undefined,
             nombre: parsed.data.nombre,
             descripcion: getVal(row, "descripcion") || undefined,
-            categoria_nombre: getVal(row, "categoria") || undefined,
+            categoria_nombre: categoriaNombre,
             precio_usd: parsed.data.precio_usd,
             costo_usd: parsed.data.costo_usd,
+            precio_mayor_usd: getVal(row, "precio_mayor_usd")
+              ? parseFloat(getVal(row, "precio_mayor_usd").replace(",", ".")) || null
+              : null,
+            min_cantidad_mayor: parseInt(getVal(row, "min_cantidad_mayor") || "6", 10) || 6,
+            stock_minimo: parseInt(getVal(row, "stock_minimo") || "3", 10) || 3,
             stock: parsed.data.stock,
             unidad_medida: getVal(row, "unidad_medida") || "unidad",
             es_oferta: parsed.data.es_oferta,
@@ -283,7 +404,10 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
       });
 
       setPreviews(resultados);
-      showToast(`${resultados.length} filas leídas del archivo Excel`, "info");
+      showToast(
+        `${resultados.length} filas leídas (encabezados detectados en fila ${headerRowNum})`,
+        "info"
+      );
     } catch (err: any) {
       showToast(err?.message || "Error leyendo el archivo .xlsx", "error");
     } finally {
@@ -334,7 +458,7 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
             Cargar Inventario (Excel .xlsx)
           </h3>
           <p className="text-xs text-slate-400">
-            Descarga la plantilla oficial, complétala en Excel y valida la vista previa antes de guardar en Supabase.
+            Detecta encabezados automáticamente en las primeras 10 filas, normaliza alias de columnas e ignora filas de totales.
           </p>
         </div>
 
@@ -348,7 +472,6 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
         </button>
       </div>
 
-      {/* Selector de archivo y estrategia */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <label className="lg:col-span-2 flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-700 hover:border-[#84CC16] rounded-2xl bg-slate-900/60 cursor-pointer transition-colors text-center">
           {procesando ? (
@@ -360,7 +483,7 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
             {archivoNombre || "Haz clic para subir tu archivo Excel (.xlsx)"}
           </span>
           <span className="text-xs text-slate-400 mt-1">
-            Columnas soportadas: sku, nombre, categoria, precio_usd, costo_usd, stock, es_oferta, variantes...
+            Soporta la plantilla oficial o cualquier reporte Excel exportado de inventario.
           </span>
           <input
             type="file"
@@ -385,13 +508,12 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
             <option value="omitir">Omitir existentes (solo crear nuevos)</option>
           </select>
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            La coincidencia se evalúa por <code className="text-slate-300">id</code>,{" "}
-            <code className="text-slate-300">sku</code> o <code className="text-slate-300">nombre</code>.
+            Si la columna <code className="text-slate-300">Categoría</code> viene vacía, se asignará{" "}
+            <strong className="text-slate-300">{DEFAULT_CATEGORY_NAME}</strong>.
           </p>
         </div>
       </div>
 
-      {/* Vista previa */}
       {previews.length > 0 && (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
@@ -417,8 +539,8 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
                   <th className="p-3">Estado</th>
                   <th className="p-3">SKU</th>
                   <th className="p-3">Nombre</th>
+                  <th className="p-3">Categoría</th>
                   <th className="p-3">Precio USD</th>
-                  <th className="p-3">Costo USD</th>
                   <th className="p-3">Stock</th>
                   <th className="p-3">Detalle</th>
                 </tr>
@@ -446,11 +568,9 @@ export function ImportInventoryTab({ showToast }: ImportInventoryTabProps) {
                     </td>
                     <td className="p-3 font-mono text-slate-300">{p.item?.sku || "—"}</td>
                     <td className="p-3 font-semibold text-white">{p.item?.nombre || "—"}</td>
+                    <td className="p-3 text-slate-300">{p.item?.categoria_nombre || "—"}</td>
                     <td className="p-3 font-mono text-emerald-300">
                       {p.item ? `$${p.item.precio_usd.toFixed(2)}` : "—"}
-                    </td>
-                    <td className="p-3 font-mono text-slate-300">
-                      {p.item ? `$${(p.item.costo_usd ?? 0).toFixed(2)}` : "—"}
                     </td>
                     <td className="p-3 font-mono">{p.item?.stock ?? "—"}</td>
                     <td className="p-3 text-red-300">
