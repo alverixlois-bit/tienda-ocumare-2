@@ -21,7 +21,7 @@ export function Toast({ type = "info", message, onClose }: ToastProps) {
   return (
     <div
       role="status"
-      className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 ${
+      className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-[90] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 ${
         type === "success"
           ? "bg-emerald-950/90 border-emerald-500/40 text-emerald-200"
           : type === "error"

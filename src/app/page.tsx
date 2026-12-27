@@ -32,35 +32,7 @@ import { CartDrawer } from "@/components/catalogo/CartDrawer";
 import { CheckoutModal } from "@/components/catalogo/CheckoutModal";
 import { VideoModal } from "@/components/catalogo/VideoModal";
 
-const RESENAS = [
-  {
-    id: 1,
-    nombre: "Valentina R.",
-    ciudad: "Ocumare del Tuy",
-    texto: "El abono del 50% me ayudó muchísimo y el proceso de seguimiento fue súper claro. ¡Volvería a comprar sin dudar!",
-    stars: 5,
-    avatar: "V",
-    color: "bg-emerald-700",
-  },
-  {
-    id: 2,
-    nombre: "Carlos M.",
-    ciudad: "Charallave",
-    texto: "El PIN de entrega personal me dio mucha confianza. Atención por WhatsApp rápida y transparente.",
-    stars: 5,
-    avatar: "C",
-    color: "bg-teal-700",
-  },
-  {
-    id: 3,
-    nombre: "Andrea L.",
-    ciudad: "Los Teques",
-    texto: "El precio en bolívares calculado automático a tasa BCV es una maravilla. Envío por Zoom impecable.",
-    stars: 5,
-    avatar: "A",
-    color: "bg-amber-700",
-  },
-];
+const NAV_ITEMS_NOTE = "solo_datos_reales";
 
 type NavTab = "catalogo" | "encargos" | "abonar" | "chat";
 
@@ -495,69 +467,7 @@ export default function StorefrontHomePage() {
           </div>
         )}
 
-        {/* 6. Reseñas de Clientes */}
-        {!loading && productosFiltrados.length > 0 && (
-          <section className="mt-12">
-            <div className="flex items-center gap-2.5 mb-5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 flex items-center justify-center">
-                <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-              </div>
-              <div>
-                <h2 className="font-display font-extrabold text-base text-slate-900">
-                  Clientes Satisfechos
-                </h2>
-                <span className="text-xs text-slate-500">
-                  Experiencias reales de compras por encargo
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {RESENAS.map((r) => (
-                <div
-                  key={r.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center gap-0.5">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-3.5 h-3.5 ${
-                            i < r.stars
-                              ? "text-amber-400 fill-amber-400"
-                              : "text-slate-200 fill-slate-200"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <p className="text-sm text-slate-700 leading-relaxed">
-                      &ldquo;{r.texto}&rdquo;
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5 pt-3 border-t border-slate-100">
-                    <div
-                      className={`w-8 h-8 rounded-full ${r.color} text-white text-xs font-black flex items-center justify-center shrink-0`}
-                    >
-                      {r.avatar}
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-slate-900 block truncate">
-                        {r.nombre}
-                      </span>
-                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
-                        {r.ciudad}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 7. Garantías */}
+        {/* 6. Garantías (sin reseñas ficticias) */}
         {!loading && (
           <section className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[

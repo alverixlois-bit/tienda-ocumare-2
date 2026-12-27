@@ -40,7 +40,7 @@ export function SocialStoryModal({ producto, tasaBcv, onClose }: SocialStoryModa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
       <div className="w-full sm:max-w-[360px] bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col my-0 sm:my-auto max-h-[92dvh] overflow-y-auto">
         {/* Encabezado */}
         <div className="p-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">

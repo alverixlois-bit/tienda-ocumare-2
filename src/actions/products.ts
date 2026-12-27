@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { sanitizarNumero } from "@/utils/currency";
 import { registrarAccionAuditoria } from "@/lib/audit";
+import { registrarErrorSistemaAction } from "@/actions/auth-audit";
 import { extraerMensajeSupabase, normalizarProducto } from "@/services/catalog.service";
 
 export interface GuardarProductoPayload {
@@ -19,6 +20,8 @@ export interface GuardarProductoPayload {
   descripcion?: string | null;
   precio_usd?: string | number;
   precio_base?: string | number;
+  costo_usd?: string | number;
+  variantes?: string[];
   stock?: string | number;
   categoria_id?: string | null;
   imagen_url?: string | null;
@@ -68,6 +71,10 @@ export async function guardarProducto(
     if (!Number.isFinite(precioNumerico) || precioNumerico < 0) {
       return { success: false, error: "El precio en USD debe ser un número válido mayor o igual a 0." };
     }
+    const costoNumerico = Math.max(0, sanitizarNumero(payload.costo_usd, 0));
+    const variantesLimpias = Array.isArray(payload.variantes)
+      ? payload.variantes.map((v) => String(v).trim()).filter(Boolean)
+      : [];
 
     const enOferta = Boolean(payload.en_oferta);
     const precioOfertaNum = enOferta
@@ -107,6 +114,8 @@ export async function guardarProducto(
       modo_uso: payload.modo_uso?.trim() || null,
       precio_usd: Number(precioNumerico.toFixed(2)),
       precio_base: Number(precioNumerico.toFixed(2)),
+      costo_usd: Number(costoNumerico.toFixed(2)),
+      variantes: variantesLimpias,
       stock: stockNumerico,
       categoria_id: categoriaId,
       imagen_url: imagenPrincipal,
@@ -178,7 +187,13 @@ export async function guardarProducto(
     revalidarRutas();
     return { success: true, data: normalizarProducto(data) };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeSupabase(err) };
+    const msg = extraerMensajeSupabase(err);
+    await registrarErrorSistemaAction({
+      modulo: "inventario",
+      accion: "guardarProducto",
+      mensaje: msg,
+    });
+    return { success: false, error: msg };
   }
 }
 
@@ -221,7 +236,13 @@ export async function toggleEstadoProducto(
     revalidarRutas();
     return { success: true, data: normalizarProducto(data) };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeSupabase(err) };
+    const msg = extraerMensajeSupabase(err);
+    await registrarErrorSistemaAction({
+      modulo: "inventario",
+      accion: "guardarProducto",
+      mensaje: msg,
+    });
+    return { success: false, error: msg };
   }
 }
 
@@ -252,7 +273,13 @@ export async function eliminarProducto(
     revalidarRutas();
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeSupabase(err) };
+    const msg = extraerMensajeSupabase(err);
+    await registrarErrorSistemaAction({
+      modulo: "inventario",
+      accion: "guardarProducto",
+      mensaje: msg,
+    });
+    return { success: false, error: msg };
   }
 }
 
@@ -282,7 +309,13 @@ export async function actualizarPrioridadProducto(
     revalidarRutas();
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: extraerMensajeSupabase(err) };
+    const msg = extraerMensajeSupabase(err);
+    await registrarErrorSistemaAction({
+      modulo: "inventario",
+      accion: "guardarProducto",
+      mensaje: msg,
+    });
+    return { success: false, error: msg };
   }
 }
 
@@ -385,6 +418,178 @@ export async function importarProductosMasivoAction(
       creados: 0,
       actualizados: 0,
       omitidos: 0,
+      error: extraerMensajeSupabase(err),
+    };
+  }
+}
+
+export interface ExcelImportItem {
+  id?: string;
+  sku?: string;
+  nombre: string;
+  descripcion?: string;
+  categoria_nombre?: string;
+  categoria_id?: string | null;
+  precio_usd: number;
+  costo_usd?: number;
+  stock: number;
+  unidad_medida?: string;
+  es_oferta?: boolean;
+  precio_oferta_usd?: number | null;
+  tag_promo?: string;
+  variantes?: string[];
+  prioridad?: number;
+  activo?: boolean;
+  imagen_url?: string;
+}
+
+/**
+ * Importa o actualiza productos desde el módulo "Cargar Inventario" (.xlsx).
+ * Soporta estrategias: "actualizar" (sobrescribe), "sumar_stock" y "omitir".
+ */
+export async function importarProductosExcelAction(
+  items: ExcelImportItem[],
+  estrategiaDuplicados: "actualizar" | "sumar_stock" | "omitir" = "actualizar"
+): Promise<{
+  success: boolean;
+  creados: number;
+  actualizados: number;
+  omitidos: number;
+  errores: string[];
+  error?: string;
+}> {
+  const errores: string[] = [];
+  let creados = 0;
+  let actualizados = 0;
+  let omitidos = 0;
+
+  try {
+    const admin = await requireAdmin();
+    const supabase = await createClient();
+    const sb = supabase as any;
+
+    const [{ data: existentes }, { data: categorias }] = await Promise.all([
+      sb.from("productos").select("id, nombre, sku, stock"),
+      sb.from("categorias").select("id, nombre, slug"),
+    ]);
+
+    const listaExistente = Array.isArray(existentes) ? existentes : [];
+    const listaCategorias = Array.isArray(categorias) ? categorias : [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item.nombre?.trim()) {
+        errores.push(`Fila ${i + 1}: nombre vacío.`);
+        continue;
+      }
+
+      // Resolver categoría por nombre o UUID
+      let catId = item.categoria_id || null;
+      if (!catId && item.categoria_nombre?.trim()) {
+        const catNorm = item.categoria_nombre.trim().toLowerCase();
+        const encontrada = listaCategorias.find(
+          (c: any) =>
+            String(c.nombre || "").trim().toLowerCase() === catNorm ||
+            String(c.slug || "").trim().toLowerCase() === catNorm
+        );
+        if (encontrada) catId = encontrada.id;
+      }
+
+      const skuNorm = (item.sku || "").trim().toLowerCase();
+      const nomNorm = item.nombre.trim().toLowerCase();
+      const existente = listaExistente.find(
+        (p: any) =>
+          (item.id && p.id === item.id) ||
+          (skuNorm && String(p.sku || "").trim().toLowerCase() === skuNorm) ||
+          String(p.nombre || "").trim().toLowerCase() === nomNorm
+      );
+
+      if (existente) {
+        if (estrategiaDuplicados === "omitir") {
+          omitidos++;
+          continue;
+        }
+
+        const nuevoStock =
+          estrategiaDuplicados === "sumar_stock"
+            ? Math.max(0, Math.floor(sanitizarNumero(existente.stock, 0))) +
+              Math.max(0, Math.floor(sanitizarNumero(item.stock, 0)))
+            : Math.max(0, Math.floor(sanitizarNumero(item.stock, 0)));
+
+        const res = await guardarProducto({
+          id: existente.id,
+          nombre: item.nombre.trim(),
+          sku: item.sku,
+          descripcion: item.descripcion ?? null,
+          categoria_id: catId,
+          precio_usd: item.precio_usd,
+          costo_usd: item.costo_usd ?? 0,
+          stock: nuevoStock,
+          unidad_medida: item.unidad_medida || "unidad",
+          en_oferta: Boolean(item.es_oferta),
+          precio_oferta: item.es_oferta ? item.precio_oferta_usd ?? null : null,
+          tag_promo: item.tag_promo,
+          variantes: item.variantes || [],
+          prioridad: item.prioridad ?? 1,
+          activo: item.activo ?? true,
+          imagen_url: item.imagen_url || null,
+        });
+
+        if (res.success) {
+          actualizados++;
+        } else {
+          errores.push(`${item.nombre}: ${res.error}`);
+        }
+      } else {
+        const res = await guardarProducto({
+          nombre: item.nombre.trim(),
+          sku: item.sku,
+          descripcion: item.descripcion ?? null,
+          categoria_id: catId,
+          precio_usd: item.precio_usd,
+          costo_usd: item.costo_usd ?? 0,
+          stock: item.stock,
+          unidad_medida: item.unidad_medida || "unidad",
+          en_oferta: Boolean(item.es_oferta),
+          precio_oferta: item.es_oferta ? item.precio_oferta_usd ?? null : null,
+          tag_promo: item.tag_promo,
+          variantes: item.variantes || [],
+          prioridad: item.prioridad ?? 1,
+          activo: item.activo ?? true,
+          imagen_url: item.imagen_url || null,
+        });
+
+        if (res.success) {
+          creados++;
+        } else {
+          errores.push(`${item.nombre}: ${res.error}`);
+        }
+      }
+    }
+
+    await registrarAccionAuditoria({
+      email: admin.email,
+      accion: "importacion_excel_productos",
+      tabla: "productos",
+      detalles: {
+        total: items.length,
+        creados,
+        actualizados,
+        omitidos,
+        errores: errores.length,
+        estrategiaDuplicados,
+      },
+    });
+
+    revalidarRutas();
+    return { success: true, creados, actualizados, omitidos, errores };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      creados,
+      actualizados,
+      omitidos,
+      errores,
       error: extraerMensajeSupabase(err),
     };
   }

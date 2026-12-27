@@ -48,12 +48,12 @@ export function BcvRateModal({ tasaActual, onClose, onSaved, showToast }: BcvRat
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-sm bg-[#0B1320] border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-sm bg-[#0B1320] border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[100dvh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-[#064E3B] flex items-center justify-center">
@@ -77,7 +77,7 @@ export function BcvRateModal({ tasaActual, onClose, onSaved, showToast }: BcvRat
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto flex-1 min-h-0 space-y-5">
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
               Tasa oficial Bs. por USD

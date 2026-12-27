@@ -76,7 +76,7 @@ export function DigitalReceiptModal({ orden, tasaBcv, onClose }: DigitalReceiptM
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full sm:max-w-lg bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border-t sm:border border-slate-200 space-y-4 my-0 sm:my-8 max-h-[92dvh] overflow-y-auto">
 
         {/* Handle móvil */}

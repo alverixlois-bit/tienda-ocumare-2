@@ -133,7 +133,13 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
   function handleEnviarWhatsApp() {
     if (!guiaOrden) return;
     const tel = (guiaOrden.cliente_telefono || "").replace(/\D/g, "");
-    const url = `https://api.whatsapp.com/send?phone=${tel || "584129998877"}&text=${encodeURIComponent(guiaMensaje)}`;
+    const url = tel
+      ? `https://api.whatsapp.com/send?phone=${tel}&text=${encodeURIComponent(guiaMensaje)}`
+      : null;
+    if (!url) {
+      showToast("Este pedido no tiene teléfono registrado para abrir WhatsApp.", "error");
+      return;
+    }
     window.open(url, "_blank");
   }
 
@@ -296,7 +302,7 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
 
       {/* ✅ MODAL GENERADOR DE MENSAJE WHATSAPP */}
       {guiaOrden && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm">
           <div className="w-full sm:max-w-md bg-[#0B1320] border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
             <div className="sm:hidden flex justify-center pt-3 pb-1">
               <div className="w-10 h-1 rounded-full bg-slate-700" />

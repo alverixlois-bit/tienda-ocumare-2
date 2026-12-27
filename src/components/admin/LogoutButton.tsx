@@ -12,6 +12,8 @@ export function LogoutButton() {
   const handleLogout = () => {
     startTransition(async () => {
       try {
+        const { registrarEventoSesionAction } = await import("@/actions/auth-audit");
+        await registrarEventoSesionAction({ tipo: "logout" });
         const supabase = createClient();
         await supabase.auth.signOut();
         router.push("/login");

@@ -151,6 +151,13 @@ export type ProductoRow = {
   /** Precio exacto en `moneda_base`. */
   precio_base: string;
   precio_usd?: number | string;
+  costo_usd?: number | string;
+  variantes?: string[] | null;
+  sku?: string | null;
+  prioridad?: number | null;
+  tag_promo?: string | null;
+  caracteristicas?: string | null;
+  modo_uso?: string | null;
   unidad_medida: string;
   permite_decimales: boolean;
   stock: string;

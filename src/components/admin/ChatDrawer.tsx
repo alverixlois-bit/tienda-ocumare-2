@@ -180,7 +180,7 @@ export function ChatDrawer({
   if (!isOpen || !orden) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+    <div className="fixed inset-0 z-[80] flex justify-end bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-2xl bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-300">
         {/* Encabezado del Drawer */}
         <div className="px-6 py-4 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between">
@@ -418,7 +418,7 @@ export function ChatDrawer({
       {/* Modal Zoom del Comprobante */}
       {zoomComprobante && orden.comprobante_url && (
         <div
-          className="fixed inset-0 z-60 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
+          className="fixed inset-0 z-[85] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
           onClick={() => setZoomComprobante(false)}
         >
           <div className="relative max-w-3xl max-h-[90vh]">

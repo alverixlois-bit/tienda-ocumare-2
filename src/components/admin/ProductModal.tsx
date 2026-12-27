@@ -72,6 +72,8 @@ export function ProductModal({
   const [descripcion, setDescripcion] = useState("");
   const [categoriaId, setCategoriaId] = useState<string>("");
   const [precioBase, setPrecioBase] = useState("");
+  const [costoUsd, setCostoUsd] = useState("0");
+  const [variantesTexto, setVariantesTexto] = useState("");
   const [precioVesInput, setPrecioVesInput] = useState("");
   const [editandoVes, setEditandoVes] = useState(false);
   const [unidadMedida, setUnidadMedida] = useState("unidad");
@@ -120,6 +122,12 @@ export function ProductModal({
           ? producto.precio_usd.toString()
           : "0.00")
       );
+      setCostoUsd(String((producto as any).costo_usd ?? "0"));
+      setVariantesTexto(
+        Array.isArray((producto as any).variantes)
+          ? (producto as any).variantes.join(", ")
+          : ""
+      );
       setPrecioVesInput(
         (parseFloat(String(producto.precio_usd || producto.precio_base || 0)) * tasaBcv).toFixed(2)
       );
@@ -147,6 +155,8 @@ export function ProductModal({
       setDescripcion("");
       setCategoriaId("");
       setPrecioBase("");
+      setCostoUsd("0");
+      setVariantesTexto("");
       setPrecioVesInput("");
       setUnidadMedida("unidad");
       setStock("10");
@@ -280,6 +290,11 @@ export function ProductModal({
         descripcion: descripcion.trim() || null,
         precio_usd: precioNum,
         precio_base: precioNum.toFixed(2),
+        costo_usd: sanitizarNumero(costoUsd, 0),
+        variantes: variantesTexto
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean),
         stock: sanitizarNumero(stock, 0),
         categoria_id: categoriaIdLimpia,
         imagen_url: trimmedImg || null,
@@ -315,8 +330,8 @@ export function ProductModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl w-full sm:max-w-2xl my-0 sm:my-8 overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 max-h-[92dvh] flex flex-col">
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
+      <div className="bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl w-full sm:max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 max-h-[100dvh] sm:max-h-[90dvh] flex flex-col">
         {/* Header Modal */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90 shrink-0">
           <div className="flex items-center gap-2">
@@ -334,7 +349,7 @@ export function ProductModal({
         </div>
 
         {/* Formulario */}
-        <form id="product-form" onSubmit={handleSubmit} className="overflow-y-auto flex-1 p-4 sm:p-6 space-y-4">
+        <form id="product-form" onSubmit={handleSubmit} className="overflow-y-auto flex-1 min-h-0 p-4 sm:p-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4">
           {/* Nombre / Título */}
           <div>
             <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
@@ -560,6 +575,33 @@ export function ProductModal({
                 onChange={(e) => setStock(e.target.value)}
                 placeholder="10"
                 className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Costo Compra USD ($)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={costoUsd}
+                onChange={(e) => setCostoUsd(e.target.value)}
+                placeholder="0.00"
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-emerald-300 font-mono text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Variantes / Tallas reales (opcional, separadas por coma)
+              </label>
+              <input
+                type="text"
+                value={variantesTexto}
+                onChange={(e) => setVariantesTexto(e.target.value)}
+                placeholder="Dejar vacío si no aplica (ej. S, M, L o Negro, Blanco)"
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-sm focus:outline-none focus:border-cyan-500"
               />
             </div>
           </div>
@@ -817,8 +859,8 @@ export function ProductModal({
           </div>
         </form>
 
-        {/* Sticky footer OUTSIDE the scrollable form */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-900 flex items-center justify-between gap-3">
+        {/* Sticky footer OUTSIDE the scrollable form, always above Android 3-button bar */}
+        <div className="shrink-0 px-4 sm:px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-800 bg-slate-900 flex items-center justify-between gap-3">
           <p className="text-xs text-slate-500">
             {saving
               ? "Guardando..."

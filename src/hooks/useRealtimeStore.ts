@@ -13,7 +13,9 @@ export type RealtimeTable =
   | "cuentas_bancarias"
   | "canales_contacto"
   | "chat_mensajes"
-  | "finanzas_movimientos";
+  | "finanzas_movimientos"
+  | "auditoria_logs"
+  | "errores_sistema";
 
 interface RealtimeHandler {
   table: RealtimeTable;

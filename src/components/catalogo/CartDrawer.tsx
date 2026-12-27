@@ -34,7 +34,7 @@ export function CartDrawer() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
+    <div className="fixed inset-0 z-[80] flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-md bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-300">
         
         {/* Encabezado del Carrito */}

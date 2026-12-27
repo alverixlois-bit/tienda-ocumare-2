@@ -44,11 +44,7 @@ interface PersonalItem {
   estado_laboral: "En Línea" | "En Almacén" | "En Ruta de Entrega";
 }
 
-const DEFAULT_PERSONAL: PersonalItem[] = [
-  { id: "1", alias: "@carlos_ventas", nombre: "Carlos Mendoza", rol: "Ventas y Atención P2P", en_linea: true, estado_laboral: "En Línea" },
-  { id: "2", alias: "@roberto_despacho", nombre: "Roberto Silva", rol: "Despacho & Validación PIN", en_linea: true, estado_laboral: "En Ruta de Entrega" },
-  { id: "3", alias: "@mariana_finanzas", nombre: "Mariana Rojas", rol: "Caja POS & Conciliación", en_linea: false, estado_laboral: "En Almacén" },
-];
+const DEFAULT_PERSONAL: PersonalItem[] = [];
 
 interface PosFinancesTabProps {
   tasaBcv: number;
@@ -70,18 +66,38 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
 
   // Modal Recibo PDF
   const [modalReciboOpen, setModalReciboOpen] = useState<boolean>(false);
-  const [reciboCliente, setReciboCliente] = useState<string>("Cliente General");
-  const [reciboCedula, setReciboCedula] = useState<string>("V-00000000");
-  const [reciboConcepto, setReciboConcepto] = useState<string>("Venta Mostrador Boutique");
-  const [reciboMontoUsd, setReciboMontoUsd] = useState<string>("35.00");
+  const [reciboCliente, setReciboCliente] = useState<string>("");
+  const [reciboCedula, setReciboCedula] = useState<string>("");
+  const [reciboConcepto, setReciboConcepto] = useState<string>("");
+  const [reciboMontoUsd, setReciboMontoUsd] = useState<string>("");
 
-  const [personal, setPersonal] = useState<PersonalItem[]>(DEFAULT_PERSONAL);
+  const [personal, setPersonal] = useState<PersonalItem[]>([]);
 
   const supabase = createClient();
 
   useEffect(() => {
     cargarMovimientos();
+    cargarPersonalReal();
   }, []);
+
+  async function cargarPersonalReal() {
+    const { data } = await (supabase as any)
+      .from("perfiles_admin")
+      .select("id, alias, nombre, grado, en_linea")
+      .order("alias");
+    if (Array.isArray(data)) {
+      setPersonal(
+        data.map((p: any) => ({
+          id: p.id,
+          alias: p.alias || p.nombre,
+          nombre: p.nombre,
+          rol: p.grado === 1 ? "Administrador Principal" : "Operador",
+          en_linea: Boolean(p.en_linea),
+          estado_laboral: p.en_linea ? "En Línea" : "En Almacén",
+        }))
+      );
+    }
+  }
 
   async function cargarMovimientos() {
     setLoading(true);
@@ -91,7 +107,10 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (data && data.length > 0) {
+      if (error) {
+        showToast(`Error al cargar movimientos: ${error.message}`, "error");
+        setMovimientos([]);
+      } else if (data && data.length > 0) {
         const mapped: MovimientoItem[] = data.map((d: any) => ({
           id: d.id,
           tipo: d.tipo,
@@ -105,12 +124,7 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
         }));
         setMovimientos(mapped);
       } else {
-        // Datos de muestra iniciales si no hay en la tabla
-        setMovimientos([
-          { id: "m-1", tipo: "ingreso", monto_usd: 75.0, monto_ves: 75.0 * tasaBcv, metodo_pago: "pago_movil", concepto: "Abono 50% Orden #PED-88123412", categoria: "abono", created_at: new Date().toISOString() },
-          { id: "m-2", tipo: "ingreso", monto_usd: 38.0, monto_ves: 38.0 * tasaBcv, metodo_pago: "efectivo", concepto: "Venta Presencial Sneaker Forum Low", categoria: "venta_mostrador", created_at: new Date().toISOString() },
-          { id: "m-3", tipo: "egreso", monto_usd: 25.0, monto_ves: 25.0 * tasaBcv, metodo_pago: "pago_movil", concepto: "Flete Consolidado Agencia Zoom", categoria: "despacho", created_at: new Date().toISOString() },
-        ]);
+        setMovimientos([]);
       }
     } catch {
       // ignore
@@ -405,27 +419,36 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
               </div>
             </div>
 
-            {/* Barras dinámicas */}
+            {/* Barras proporcionales REALES según movimientos en BD */}
             <div className="space-y-3 pt-2">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-400">Ingresos por Ventas / Encargos</span>
-                  <span className="font-bold text-emerald-400">{formatoUSD(totalIngresosUsd)}</span>
-                </div>
-                <div className="h-3 w-full bg-slate-950 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: "85%" }} />
-                </div>
-              </div>
+              {(() => {
+                const maxMov = Math.max(totalIngresosUsd, totalEgresosUsd, 1);
+                const pctIng = totalIngresosUsd > 0 ? Math.min(100, (totalIngresosUsd / maxMov) * 100) : 0;
+                const pctEgr = totalEgresosUsd > 0 ? Math.min(100, (totalEgresosUsd / maxMov) * 100) : 0;
+                return (
+                  <>
+                    <div>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-slate-400">Ingresos por Ventas / Encargos</span>
+                        <span className="font-bold text-emerald-400">{formatoUSD(totalIngresosUsd)}</span>
+                      </div>
+                      <div className="h-3 w-full bg-slate-950 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pctIng}%` }} />
+                      </div>
+                    </div>
 
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-400">Egresos por Despacho &amp; Fletes</span>
-                  <span className="font-bold text-red-400">{formatoUSD(totalEgresosUsd)}</span>
-                </div>
-                <div className="h-3 w-full bg-slate-950 rounded-full overflow-hidden">
-                  <div className="h-full bg-red-500 rounded-full" style={{ width: "25%" }} />
-                </div>
-              </div>
+                    <div>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-slate-400">Egresos por Despacho &amp; Fletes</span>
+                        <span className="font-bold text-red-400">{formatoUSD(totalEgresosUsd)}</span>
+                      </div>
+                      <div className="h-3 w-full bg-slate-950 rounded-full overflow-hidden">
+                        <div className="h-full bg-red-500 rounded-full transition-all" style={{ width: `${pctEgr}%` }} />
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -587,7 +610,7 @@ export function PosFinancesTab({ tasaBcv, showToast }: PosFinancesTabProps) {
 
       {/* Modal Recibo de Venta Oficial (Imprimible / PDF) */}
       {modalReciboOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <div className="relative w-full sm:max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 font-mono text-xs max-h-[90dvh] overflow-y-auto">
             
             <div className="flex items-center justify-between border-b pb-3 not-printable">

@@ -20,10 +20,14 @@ import {
   ShoppingBag,
   User,
   Users,
+  FileSpreadsheet,
+  FileDown,
 } from "lucide-react";
 import { CentroMandoTab } from "@/components/admin/CentroMandoTab";
 import { BifurcatedChatTab } from "@/components/admin/BifurcatedChatTab";
 import { InventoryTab } from "@/components/admin/InventoryTab";
+import { ImportInventoryTab } from "@/components/admin/ImportInventoryTab";
+import { ReportsExportTab } from "@/components/admin/ReportsExportTab";
 import { CategoriesTab } from "@/components/admin/CategoriesTab";
 import { PosFinancesTab } from "@/components/admin/PosFinancesTab";
 import { OrdersTab } from "@/components/admin/OrdersTab";
@@ -46,6 +50,8 @@ type AdminTabId =
   | "clientes"
   | "chats_bifurcados"
   | "inventario"
+  | "cargar_inventario"
+  | "reportes_exportar"
   | "categorias"
   | "caja_finanzas"
   | "ajustes_gateway"
@@ -139,13 +145,15 @@ export default function UnifiedAdminMasterSPA() {
   const navItems: { id: AdminTabId; label: string; icon: React.ElementType; badge?: string }[] = [
     { id: "centro_mando", label: "Centro de Mando", icon: LayoutDashboard },
     { id: "inventario", label: "Inventario & Catálogo", icon: Package },
+    { id: "cargar_inventario", label: "Cargar Inventario (.xlsx)", icon: FileSpreadsheet },
     { id: "encargos", label: "Pedidos / Ventas", icon: ShoppingBag },
     { id: "clientes", label: "Clientes / CRM", icon: Users },
     { id: "chats_bifurcados", label: "Chats P2P", icon: MessageSquare, badge: "En Vivo" },
     { id: "categorias", label: "Categorías", icon: Tag },
     { id: "caja_finanzas", label: "Caja POS & Finanzas", icon: DollarSign },
+    { id: "reportes_exportar", label: "Reportes & Exportar", icon: FileDown },
     { id: "ajustes_gateway", label: "Configuración & Pagos", icon: Landmark },
-    { id: "auditoria", label: "Auditoría", icon: History },
+    { id: "auditoria", label: "Auditoría & Errores", icon: History },
   ];
 
   const activeLabel = navItems.find((n) => n.id === activeTab)?.label || activeTab;
@@ -315,8 +323,8 @@ export default function UnifiedAdminMasterSPA() {
           </div>
         </header>
 
-        {/* Contenido dinámico — `pb-24 md:pb-0` para que el bottom nav no tape */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 bg-[#0B1320]/60 pb-24 md:pb-6">
+        {/* Contenido dinámico — padding inferior seguro para bottom bar + Android 3-button nav */}
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 bg-[#0B1320]/60 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-6">
           <div className="max-w-7xl mx-auto w-full">
             {activeTab === "centro_mando" && (
               <CentroMandoTab
@@ -338,6 +346,12 @@ export default function UnifiedAdminMasterSPA() {
             {activeTab === "inventario" && (
               <InventoryTab tasaBcv={tasaBcv} showToast={showToast} />
             )}
+            {activeTab === "cargar_inventario" && (
+              <ImportInventoryTab showToast={showToast} />
+            )}
+            {activeTab === "reportes_exportar" && (
+              <ReportsExportTab tasaBcv={tasaBcv} showToast={showToast} />
+            )}
             {activeTab === "categorias" && (
               <CategoriesTab showToast={showToast} />
             )}
@@ -354,9 +368,9 @@ export default function UnifiedAdminMasterSPA() {
         </main>
       </div>
 
-      {/* ✅ BARRA DE NAVEGACIÓN INFERIOR FIJA — SOLO MÓVIL */}
+      {/* ✅ BARRA DE NAVEGACIÓN INFERIOR FIJA — SOLO MÓVIL (debajo de modales z-[80]) */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-[#0B1320]/95 backdrop-blur-md border-t border-slate-800 shadow-2xl"
+        className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#0B1320]/95 backdrop-blur-md border-t border-slate-800 shadow-2xl"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="grid grid-cols-4 h-16">

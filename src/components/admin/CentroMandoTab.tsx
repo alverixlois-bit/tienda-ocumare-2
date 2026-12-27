@@ -27,7 +27,7 @@ import { createClient } from "@/lib/supabase/client";
 import { OrdenRow } from "@/types/database.types";
 import { formatoUSD, formatoVES } from "@/utils/currency";
 import { TasaBCVCard } from "@/components/admin/TasaBCVCard";
-import { DigitalReceiptModal } from "@/components/admin/DigitalReceiptModal";
+import { DigitalReceiptModal } from "@/components/shared/DigitalReceiptModal";
 import {
   actualizarEstadoOrdenAction,
   asignarGuiaEnvioAction,
@@ -206,8 +206,7 @@ export function CentroMandoTab({
       const res = await asignarGuiaEnvioAction(
         modalGuiaOrden.id,
         empresaGuia,
-        numeroGuiaInput.trim(),
-        "@despacho"
+        numeroGuiaInput.trim()
       );
       if (res.success) {
         showToast(`Guía de ${empresaGuia} asignada con éxito`, "success");
@@ -232,7 +231,7 @@ export function CentroMandoTab({
     setPinError(null);
 
     try {
-      const res = await validarPinEntregaAction(modalPinOrden.id, pinInput.trim(), "@despacho");
+      const res = await validarPinEntregaAction(modalPinOrden.id, pinInput.trim());
       if (res.success) {
         showToast("¡Entrega validada con éxito mediante PIN!", "success");
         setModalPinOrden(null);
@@ -907,7 +906,7 @@ export function CentroMandoTab({
 
       {/* Modal Visualizador de Capture de Pago */}
       {modalCaptureUrl && ordenParaCapture && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <div className="relative w-full sm:max-w-lg bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
@@ -966,7 +965,7 @@ export function CentroMandoTab({
 
       {/* Modal Asignar Guía de Envío */}
       {modalGuiaOrden && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <form
             onSubmit={handleGuardarGuia}
             className="relative w-full sm:max-w-md bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
@@ -1038,7 +1037,7 @@ export function CentroMandoTab({
 
       {/* Modal Validar PIN de 4 dígitos */}
       {modalPinOrden && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <form
             onSubmit={handleValidarPin}
             className="relative w-full sm:max-w-sm bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
