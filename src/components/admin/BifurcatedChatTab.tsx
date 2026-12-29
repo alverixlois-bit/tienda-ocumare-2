@@ -228,7 +228,7 @@ export function BifurcatedChatTab({ initialOrdenId, showToast }: BifurcatedChatT
   );
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden flex flex-col min-h-[70dvh] h-[calc(100dvh-11rem)]">
+    <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden flex flex-col min-h-[380px] h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] max-h-[100dvh]">
       {/* Barra superior */}
       <div className="p-3 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
         <div className="flex items-center gap-2">
@@ -391,7 +391,7 @@ export function BifurcatedChatTab({ initialOrdenId, showToast }: BifurcatedChatT
 
           <form
             onSubmit={handleEnviar}
-            className="p-3 border-t border-slate-800 bg-slate-950 flex items-center gap-2"
+            className="p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-950 flex items-center gap-2 shrink-0"
           >
             <label className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0">
               <Paperclip className="w-4 h-4" />

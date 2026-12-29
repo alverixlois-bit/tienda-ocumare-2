@@ -306,7 +306,7 @@ export function ChatDrawer({
 
   return (
     <div className="fixed inset-0 z-[80] flex justify-end bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-2xl bg-slate-900 border-l border-slate-800 h-[100dvh] flex flex-col shadow-2xl animate-in slide-in-from-right duration-300">
+      <div className="w-full max-w-2xl bg-slate-900 border-l border-slate-800 h-[100dvh] max-h-[100dvh] flex flex-col shadow-2xl animate-in slide-in-from-right duration-300 overflow-hidden">
         {/* Encabezado del Drawer */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -341,6 +341,7 @@ export function ChatDrawer({
 
         {/* Contenido scrollable superior + chat */}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="max-h-[42dvh] sm:max-h-none overflow-y-auto sm:overflow-visible shrink-0">
           {/* Ficha Resumen de la Orden */}
           <div className="p-3 sm:p-4 bg-slate-950/70 border-b border-slate-800 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
             <div className="min-w-0">
@@ -591,6 +592,7 @@ export function ChatDrawer({
               </form>
             )}
           </div>
+          </div>
 
           {/* Área de Mensajes del Chat en Tiempo Real */}
           <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 bg-gradient-to-b from-slate-900 to-slate-950">
@@ -646,15 +648,16 @@ export function ChatDrawer({
           </div>
         </div>
 
-        {/* Input de Chat sticky con safe-area */}
+        {/* Input de Chat sticky con safe-area y colchón para barra de 3 botones Android */}
         <form
           onSubmit={enviarMensaje}
-          className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-slate-900 border-t border-slate-800 flex items-center gap-2 shrink-0"
+          className="p-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] bg-slate-900 border-t border-slate-800 flex items-center gap-2 shrink-0"
         >
           <input
             type="text"
             value={nuevoMensaje}
             onChange={(e) => setNuevoMensaje(e.target.value)}
+            onFocus={() => setTimeout(() => scrollToBottom(), 150)}
             placeholder="Escribe una respuesta al comprador..."
             className="flex-1 min-w-0 px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm sm:text-xs focus:outline-none focus:border-cyan-500"
           />

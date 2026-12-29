@@ -173,48 +173,59 @@ export default function PedidoPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between">
-      {/* Header */}
+      {/* Header compacto sin recorte horizontal en móvil */}
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/catalogo"
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-              title="Volver al catálogo"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          {/* Fila 1: Volver + Orden + Badge estado */}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href="/catalogo"
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+                title="Volver al catálogo"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </Link>
 
-            <div className="h-6 w-[1px] bg-slate-800" />
+              <div className="h-6 w-[1px] bg-slate-800 shrink-0" />
 
-            <div>
-              <span className="font-extrabold text-white text-base block font-mono">
-                Orden #{orden.numero}
-              </span>
-              <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                <Calendar className="w-3 h-3" />
-                {new Date(orden.created_at).toLocaleString("es-VE")}
-              </span>
+              <div className="min-w-0">
+                <span className="font-extrabold text-white text-sm sm:text-base block font-mono truncate">
+                  Orden #{orden.numero}
+                </span>
+                <span className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                  <Calendar className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {new Date(orden.created_at).toLocaleString("es-VE")}
+                  </span>
+                </span>
+              </div>
             </div>
+
+            <span className="sm:hidden shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase tracking-wide">
+              {orden.estado}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Fila 2 en móvil / derecha en desktop: Acciones + Badge desktop */}
+          <div className="flex items-center gap-2 sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setMostrarComprobante(true)}
+              className="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-xl text-xs font-bold bg-[#064E3B] text-[#84CC16] border border-[#0D6E53] hover:bg-[#0D6E53] transition-all flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <span>🧾 Comprobante &amp; QR</span>
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white border border-slate-700 hover:bg-slate-700 transition-all flex items-center gap-1.5 print:hidden"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white border border-slate-700 hover:bg-slate-700 transition-all flex items-center gap-1.5 print:hidden shrink-0"
+              title="Imprimir PDF"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Imprimir PDF</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setMostrarComprobante(true)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#064E3B] text-[#84CC16] border border-[#0D6E53] hover:bg-[#0D6E53] transition-all flex items-center gap-1.5"
-            >
-              <span>🧾 Comprobante & QR</span>
-            </button>
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase tracking-wide">
+            <span className="hidden sm:inline-flex shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase tracking-wide">
               {orden.estado}
             </span>
           </div>
