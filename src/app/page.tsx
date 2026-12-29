@@ -216,17 +216,17 @@ export default function StorefrontHomePage() {
 
       {/* 2. Header Adaptable Pegajoso */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 shadow-sm transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
           {/* Logo / Marca */}
-          <Link href="/" className="flex items-center gap-2.5 shrink-0 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#064E3B] text-[#84CC16] flex items-center justify-center shadow-sm shrink-0">
-              <ShoppingBag className="w-5 h-5" />
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#064E3B] text-[#84CC16] flex items-center justify-center shadow-sm shrink-0">
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div className="min-w-0">
-              <span className="font-display font-extrabold text-sm sm:text-base text-[#064E3B] dark:text-[#84CC16] tracking-tight block leading-tight truncate">
+            <div className="min-w-0 flex-1">
+              <span className="font-display font-extrabold text-xs sm:text-base text-[#064E3B] dark:text-[#84CC16] tracking-tight block leading-tight truncate">
                 {nombreTienda}
               </span>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
                 Ocumare · Valles del Tuy
               </span>
             </div>
@@ -247,16 +247,16 @@ export default function StorefrontHomePage() {
           </div>
 
           {/* Acciones Derecha */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <ThemeToggle />
 
             <button
               type="button"
               onClick={() => setMisPedidosOpen(true)}
-              className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors"
+              className="relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors shrink-0"
               title="Mis Pedidos y Chat P2P"
             >
-              <Package className="w-3.5 h-3.5" />
+              <Package className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Mis Pedidos</span>
               {pedidosLocalesCount > 0 && (
                 <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#064E3B] dark:bg-[#84CC16] text-[#84CC16] dark:text-[#14532D] text-[10px] font-black flex items-center justify-center">
@@ -269,7 +269,7 @@ export default function StorefrontHomePage() {
               href="/catalogo/pdf"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors shrink-0"
               title="Ver Catálogo PDF"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -279,10 +279,10 @@ export default function StorefrontHomePage() {
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="relative inline-flex items-center gap-2 py-2.5 px-3.5 sm:px-4 rounded-xl bg-[#064E3B] hover:bg-[#043E2F] text-white shadow-sm transition-all active:scale-95"
+              className="relative inline-flex items-center gap-1.5 sm:gap-2 py-2 px-2.5 sm:py-2.5 sm:px-4 rounded-xl bg-[#064E3B] hover:bg-[#043E2F] text-white shadow-sm transition-all active:scale-95 shrink-0"
               aria-label="Abrir carrito"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-4 h-4 shrink-0" />
               {totalItems > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#84CC16] text-[#14532D] text-[10px] font-black flex items-center justify-center shadow-sm">
                   {totalItems}

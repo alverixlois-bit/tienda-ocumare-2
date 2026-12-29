@@ -186,7 +186,7 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 select-text">
       {/* Filtros */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

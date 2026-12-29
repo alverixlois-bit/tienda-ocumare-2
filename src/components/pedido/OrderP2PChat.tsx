@@ -407,7 +407,7 @@ export function OrderP2PChat({ orden, onOrderUpdated, onLastActivity }: OrderP2P
       )}
 
       {/* Área de Mensajes */}
-      <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 bg-gradient-to-b from-slate-900 to-slate-950">
+      <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 bg-gradient-to-b from-slate-900 to-slate-950 select-text">
         {mensajes.length === 0 ? (
           <div className="text-center py-12 text-slate-500 text-xs">
             <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-40" />

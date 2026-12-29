@@ -174,7 +174,7 @@ export default function UnifiedAdminMasterSPA() {
   const activeLabel = navItems.find((n) => n.id === activeTab)?.label || activeTab;
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-[#0F172A] text-slate-100 font-sans select-none w-full max-w-[100vw]">
+    <div className="flex h-[100dvh] overflow-hidden bg-[#0F172A] text-slate-100 font-sans select-text w-full max-w-[100vw]">
 
       {/* Toast */}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}

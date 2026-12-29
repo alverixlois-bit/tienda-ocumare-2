@@ -306,7 +306,7 @@ export function ChatDrawer({
 
   return (
     <div className="fixed inset-0 z-[80] flex justify-end bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-2xl bg-slate-900 border-l border-slate-800 h-[100dvh] max-h-[100dvh] flex flex-col shadow-2xl animate-in slide-in-from-right duration-300 overflow-hidden">
+      <div className="w-full max-w-2xl bg-slate-900 border-l border-slate-800 h-[100dvh] max-h-[100dvh] flex flex-col shadow-2xl animate-in slide-in-from-right duration-300 overflow-hidden select-text">
         {/* Encabezado del Drawer */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">

@@ -17,6 +17,18 @@ body {
   color: var(--foreground);
   background: var(--background);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Habilitar selección, sombreado y copiar/pegar nativo en texto e inputs (Android / iOS / Desktop) */
+input,
+textarea,
+[contenteditable="true"],
+.select-text {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
 }
 
 /* ─── Ocultar scrollbar sin perder funcionalidad ─── */
