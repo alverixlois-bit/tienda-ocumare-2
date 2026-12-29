@@ -79,10 +79,10 @@ export function ProductCard({
   return (
     <article
       onClick={() => onSelectProducto?.(producto)}
-      className="group relative flex flex-col h-full rounded-2xl bg-white border border-slate-200/90 hover:border-[#064E3B]/40 transition-all duration-300 overflow-hidden shadow-sm hover:shadow-lg cursor-pointer"
+      className="group relative flex flex-col h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 transition-all duration-300 overflow-hidden shadow-sm hover:shadow-lg cursor-pointer"
     >
       {/* Imagen estandarizada aspect-square */}
-      <div className="relative aspect-square w-full bg-stone-100 overflow-hidden flex items-center justify-center shrink-0">
+      <div className="relative aspect-square w-full bg-stone-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
         {imagenMostrar && !imgError ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -152,37 +152,37 @@ export function ProductCard({
       {/* Información y acciones alineadas */}
       <div className="p-3 sm:p-4 flex flex-col flex-1">
         <div className="min-h-[2.75rem] sm:min-h-[3.25rem]">
-          <h3 className="font-display font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 group-hover:text-[#064E3B] transition-colors leading-snug">
+          <h3 className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 line-clamp-2 group-hover:text-[#064E3B] dark:group-hover:text-[#84CC16] transition-colors leading-snug">
             {tituloMostrar}
           </h3>
           {producto.descripcion && (
-            <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
               {producto.descripcion}
             </p>
           )}
         </div>
 
         {/* Pricing + Botón siempre alineados al fondo */}
-        <div className="mt-auto pt-3 space-y-2 border-t border-slate-100">
+        <div className="mt-auto pt-3 space-y-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
-            <span className="font-display font-black text-base sm:text-lg text-slate-900">
+            <span className="font-display font-black text-base sm:text-lg text-slate-900 dark:text-white">
               {formatoUSD(precioFinalUsd)}
             </span>
-            <span className="font-mono font-bold text-[10px] sm:text-[11px] text-amber-700">
+            <span className="font-mono font-bold text-[10px] sm:text-[11px] text-amber-700 dark:text-amber-400">
               {textoSecundario}
             </span>
           </div>
 
           {precioMayorUsd > 0 && (
-            <div className="text-[10px] font-semibold text-emerald-700 flex items-center justify-between">
+            <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center justify-between">
               <span>Mayor ({minMayor}+ uds):</span>
               <span className="font-mono font-bold">{formatoUSD(precioMayorUsd)}</span>
             </div>
           )}
 
           <div className="px-2.5 py-1.5 rounded-xl bg-[#84CC16]/15 border border-[#84CC16]/30 flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-[#14532D]">Abono 50%</span>
-            <span className="font-display font-black text-[#14532D]">
+            <span className="font-semibold text-[#14532D] dark:text-lime-300">Abono 50%</span>
+            <span className="font-display font-black text-[#14532D] dark:text-lime-300">
               {formatoUSD(abonoUsd)}
             </span>
           </div>

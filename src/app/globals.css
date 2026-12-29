@@ -3,8 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
+  --background: #FAFAF9;
   --foreground: #0f172a;
+}
+
+html.dark {
+  --background: #0B1120;
+  --foreground: #f1f5f9;
+  color-scheme: dark;
 }
 
 body {
@@ -66,8 +72,27 @@ html {
   .print\:hidden,
   [aria-label="Abrir menú"],
   button:not(.print-visible),
-  .fixed {
+  .fixed:not(.print-receipt-backdrop) {
     display: none !important;
+  }
+
+  /* Permitir que el modal de comprobante se imprima limpio a página completa */
+  .print-receipt-backdrop {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  .print-receipt-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0.4cm !important;
+    margin: 0 !important;
   }
 
   /* 3. Forzar fondo blanco y texto negro */

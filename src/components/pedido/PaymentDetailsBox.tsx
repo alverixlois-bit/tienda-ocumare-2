@@ -11,13 +11,17 @@ import {
   Coins,
   FileText,
 } from "lucide-react";
-import { formatoUSD, formatoVES } from "@/utils/currency";
+import { formatoUSD, formatoVES, formatoMonedaSecundaria, getMonedaInfo, type TasasMonedasMap } from "@/utils/currency";
 import { ConfiguracionTiendaData } from "@/actions/config";
 
 interface PaymentDetailsBoxProps {
   montoAbonoUsd: string | number;
   montoAbonoVes: string | number;
   tasaBcv: string | number;
+  codigoOrden?: string;
+  referenciaPago?: string | null;
+  monedaSecundaria?: string;
+  tasasMonedas?: TasasMonedasMap;
   configTienda?: ConfiguracionTiendaData | null;
 }
 
@@ -25,6 +29,10 @@ export function PaymentDetailsBox({
   montoAbonoUsd,
   montoAbonoVes,
   tasaBcv,
+  codigoOrden,
+  referenciaPago,
+  monedaSecundaria = "VES",
+  tasasMonedas,
   configTienda,
 }: PaymentDetailsBoxProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -71,13 +79,105 @@ export function PaymentDetailsBox({
           </div>
         </div>
 
-        <div className="text-left sm:text-right">
-          <span className="text-2xl font-black text-emerald-400 font-mono">
+        <div className="text-left sm:text-right space-y-1.5">
+          <span className="text-2xl font-black text-emerald-400 font-mono block">
             {formatoUSD(montoAbonoUsd)}
           </span>
-          <span className="text-xs font-bold text-slate-300 font-mono block">
-            = {formatoVES(montoAbonoVes)} (Tasa BCV: {parseFloat(String(tasaBcv)).toFixed(2)})
-          </span>
+          <div className="flex flex-wrap items-center sm:justify-end gap-1.5">
+            <span className="text-xs font-bold text-slate-300 font-mono">
+              = {formatoVES(montoAbonoVes)} (BCV: {parseFloat(String(tasaBcv)).toFixed(2)})
+            </span>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(Number(montoAbonoVes || 0).toFixed(2), "monto_ves")}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-emerald-300 transition-colors"
+              title="Copiar monto exacto en Bs."
+            >
+              {copiedField === "monto_ves" ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-400" />
+                  <span>Bs. copiado</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>Copiar Bs.</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {monedaSecundaria && monedaSecundaria !== "VES" && (
+            <div className="flex flex-wrap items-center sm:justify-end gap-1.5">
+              <span className="text-[11px] font-mono text-amber-300">
+                {formatoMonedaSecundaria(Number(montoAbonoUsd || 0), monedaSecundaria, tasasMonedas, Number(tasaBcv || 0))}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  copyToClipboard(
+                    formatoMonedaSecundaria(Number(montoAbonoUsd || 0), monedaSecundaria, tasasMonedas, Number(tasaBcv || 0)),
+                    "monto_sec"
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-300 transition-colors"
+                title={`Copiar monto en ${getMonedaInfo(monedaSecundaria).codigo}`}
+              >
+                {copiedField === "monto_sec" ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-400" />
+                    <span>Copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copiar {getMonedaInfo(monedaSecundaria).codigo}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center sm:justify-end gap-1.5 pt-0.5">
+            {codigoOrden && (
+              <button
+                type="button"
+                onClick={() => copyToClipboard(codigoOrden, "codigo_orden")}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-cyan-300 transition-colors"
+              >
+                {copiedField === "codigo_orden" ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-400" />
+                    <span>#{codigoOrden} copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copiar #{codigoOrden}</span>
+                  </>
+                )}
+              </button>
+            )}
+            {referenciaPago && (
+              <button
+                type="button"
+                onClick={() => copyToClipboard(referenciaPago, "referencia_pago")}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-200 transition-colors"
+              >
+                {copiedField === "referencia_pago" ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-400" />
+                    <span>Ref. copiada</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Ref: {referenciaPago}</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

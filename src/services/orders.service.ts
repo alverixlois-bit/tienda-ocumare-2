@@ -126,6 +126,37 @@ export async function obtenerOrdenPorCodigo(
   }
 }
 
+export interface OrdenBusquedaPublica {
+  id: string;
+  codigo_orden: string;
+  fecha: string;
+  updated_at?: string;
+  total_usd: number;
+  estatus: string;
+  cliente_nombre?: string;
+}
+
+export async function buscarOrdenesPublicas(
+  supabase: SupabaseClient<any>,
+  consulta: string
+): Promise<{ data: OrdenBusquedaPublica[]; error: string | null }> {
+  try {
+    const clean = consulta.trim();
+    if (!clean) return { data: [], error: null };
+
+    const { data, error } = await supabase.rpc("buscar_ordenes_publicas", {
+      p_consulta: clean,
+    });
+    if (error) return { data: [], error: extraerMensajeSupabase(error) };
+    return {
+      data: Array.isArray(data) ? (data as OrdenBusquedaPublica[]) : [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: extraerMensajeSupabase(err) };
+  }
+}
+
 /**
  * Agrupa órdenes en perfiles de cliente para el módulo CRM básico.
  */

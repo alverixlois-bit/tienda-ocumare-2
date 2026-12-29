@@ -13,6 +13,9 @@ import {
   Loader2,
   AlertCircle,
   Lock,
+  RefreshCw,
+  Clock,
+  WifiOff,
 } from "lucide-react";
 import { OrdenRow } from "@/types/database.types";
 import { createClient } from "@/lib/supabase/client";
@@ -21,6 +24,13 @@ import {
   adjuntarComprobanteClienteAction,
   enviarMensajeChatAction,
 } from "@/actions/orders";
+import {
+  encolarComprobantePendiente,
+  obtenerComprobantesPendientesPorOrden,
+  eliminarComprobantePendiente,
+  actualizarIntentoComprobante,
+  ComprobantePendiente,
+} from "@/lib/receipt-queue";
 
 interface ChatMensajeP2P {
   id: string;
@@ -37,9 +47,10 @@ interface ChatMensajeP2P {
 interface OrderP2PChatProps {
   orden: OrdenRow;
   onOrderUpdated: () => void;
+  onLastActivity?: (isoDate: string) => void;
 }
 
-export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
+export function OrderP2PChat({ orden, onOrderUpdated, onLastActivity }: OrderP2PChatProps) {
   const [mensajes, setMensajes] = useState<ChatMensajeP2P[]>([]);
   const [nuevoMensaje, setNuevoMensaje] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -49,6 +60,8 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
   const [guardandoComprobante, setGuardandoComprobante] = useState(false);
   const [errorComprobante, setErrorComprobante] = useState<string | null>(null);
   const [zoomComprobante, setZoomComprobante] = useState(false);
+  const [pendientesCola, setPendientesCola] = useState<ComprobantePendiente[]>([]);
+  const [reintentandoCola, setReintentandoCola] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const supabase = createClient();
@@ -92,7 +105,84 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
 
   useEffect(() => {
     scrollToBottom();
-  }, [mensajes]);
+    if (mensajes.length > 0) {
+      const ultimo = mensajes[mensajes.length - 1]?.created_at;
+      if (ultimo) onLastActivity?.(ultimo);
+    }
+  }, [mensajes, onLastActivity]);
+
+  const cargarPendientesCola = React.useCallback(async () => {
+    if (!orden?.id) return;
+    const list = await obtenerComprobantesPendientesPorOrden(orden.id);
+    setPendientesCola(list);
+  }, [orden?.id]);
+
+  const procesarReintentoComprobante = React.useCallback(
+    async (item: ComprobantePendiente) => {
+      if (!orden?.id) return false;
+      setReintentandoCola(true);
+      try {
+        const fileObj = new File([item.blob], item.fileName, {
+          type: item.mimeType || item.blob.type || "image/jpeg",
+        });
+        const { path, error: uploadErr } = await subirComprobantePago(supabase, fileObj);
+        if (uploadErr || !path) {
+          await actualizarIntentoComprobante(
+            item.id,
+            item.intentos + 1,
+            uploadErr || "Error de red al subir"
+          );
+          await cargarPendientesCola();
+          return false;
+        }
+
+        const res = await adjuntarComprobanteClienteAction(orden.id, path);
+        if (!res.success) {
+          await actualizarIntentoComprobante(
+            item.id,
+            item.intentos + 1,
+            res.error || "No se pudo vincular el comprobante"
+          );
+          await cargarPendientesCola();
+          return false;
+        }
+
+        await eliminarComprobantePendiente(item.id);
+        await cargarPendientesCola();
+        onOrderUpdated();
+        await cargarMensajes(orden.id);
+        return true;
+      } catch (err: any) {
+        await actualizarIntentoComprobante(
+          item.id,
+          item.intentos + 1,
+          err?.message || "Fallo de conexión"
+        );
+        await cargarPendientesCola();
+        return false;
+      } finally {
+        setReintentandoCola(false);
+      }
+    },
+    [orden?.id, supabase, cargarPendientesCola, onOrderUpdated]
+  );
+
+  useEffect(() => {
+    cargarPendientesCola();
+    const onQueueUpdated = () => cargarPendientesCola();
+    const onOnline = async () => {
+      const list = await obtenerComprobantesPendientesPorOrden(orden?.id || "");
+      for (const item of list) {
+        await procesarReintentoComprobante(item);
+      }
+    };
+    window.addEventListener("ocumare:receipt-queue-updated", onQueueUpdated);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("ocumare:receipt-queue-updated", onQueueUpdated);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [cargarPendientesCola, orden?.id, procesarReintentoComprobante]);
 
   function scrollToBottom() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -164,13 +254,33 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
     try {
       const { path, error: uploadErr } = await subirComprobantePago(supabase, archivoComprobante);
       if (uploadErr || !path) {
-        setErrorComprobante(uploadErr || "No se pudo subir el comprobante.");
+        await encolarComprobantePendiente({
+          ordenId: orden.id,
+          codigoOrden: orden.numero,
+          file: archivoComprobante,
+          fileName: archivoComprobante.name,
+          mimeType: archivoComprobante.type,
+          ultimoError: uploadErr || "Error de conexión",
+        });
+        await cargarPendientesCola();
+        setModalComprobanteOpen(false);
+        setArchivoComprobante(null);
         return;
       }
 
       const res = await adjuntarComprobanteClienteAction(orden.id, path);
       if (!res.success) {
-        setErrorComprobante(res.error || "No se pudo vincular el comprobante a tu orden.");
+        await encolarComprobantePendiente({
+          ordenId: orden.id,
+          codigoOrden: orden.numero,
+          file: archivoComprobante,
+          fileName: archivoComprobante.name,
+          mimeType: archivoComprobante.type,
+          ultimoError: res.error || "No se pudo vincular el comprobante",
+        });
+        await cargarPendientesCola();
+        setModalComprobanteOpen(false);
+        setArchivoComprobante(null);
         return;
       }
 
@@ -179,14 +289,29 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
       onOrderUpdated();
       await cargarMensajes(orden.id);
     } catch {
-      setErrorComprobante("Error inesperado al subir el comprobante.");
+      await encolarComprobantePendiente({
+        ordenId: orden.id,
+        codigoOrden: orden.numero,
+        file: archivoComprobante,
+        fileName: archivoComprobante.name,
+        mimeType: archivoComprobante.type,
+        ultimoError: "Caída de red o timeout al subir",
+      });
+      await cargarPendientesCola();
+      setModalComprobanteOpen(false);
+      setArchivoComprobante(null);
     } finally {
       setGuardandoComprobante(false);
     }
   }
 
+  const ultimaActualizacionIso =
+    mensajes.length > 0
+      ? mensajes[mensajes.length - 1].created_at
+      : orden.updated_at || orden.created_at;
+
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col h-[min(560px,72dvh)]">
+    <div id="chat-p2p" className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col h-[min(560px,72dvh)]">
       {/* Encabezado del Chat */}
       <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -197,10 +322,21 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
             <h4 className="font-bold text-white text-sm truncate">
               Chat Directo con el Vendedor (P2P)
             </h4>
-            <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Canal en Tiempo Real Activo
-            </span>
+            <div className="flex flex-wrap items-center gap-2 text-[10px]">
+              <span className="text-emerald-400 font-mono flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Canal en Tiempo Real
+              </span>
+              <span className="text-slate-500">•</span>
+              <span className="text-slate-400 font-mono flex items-center gap-1">
+                <Clock className="w-3 h-3 text-cyan-400" />
+                Última act.:{" "}
+                {new Date(ultimaActualizacionIso).toLocaleTimeString("es-VE", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -216,6 +352,32 @@ export function OrderP2PChat({ orden, onOrderUpdated }: OrderP2PChatProps) {
           <span>{orden.comprobante_url ? "Actualizar Capture" : "Adjuntar Capture"}</span>
         </button>
       </div>
+
+      {/* Banner de Comprobante en Cola IndexedDB (Pendiente de Reintento) */}
+      {pendientesCola.length > 0 && (
+        <div className="px-4 py-2.5 bg-amber-950/50 border-b border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 text-amber-200 min-w-0">
+            <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <span className="font-bold block truncate">
+                Capture guardado localmente ({pendientesCola[0].fileName}) — Pendiente de reintento
+              </span>
+              <span className="text-[10px] text-amber-300/80 font-mono block">
+                Intentos: {pendientesCola[0].intentos} · Se reintentará al recuperar señal
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={reintentandoCola}
+            onClick={() => procesarReintentoComprobante(pendientesCola[0])}
+            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${reintentandoCola ? "animate-spin" : ""}`} />
+            <span>{reintentandoCola ? "Subiendo..." : "Reintentar subida"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Banner de Comprobante Adjunto */}
       {orden.comprobante_url && (

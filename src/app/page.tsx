@@ -32,6 +32,9 @@ import { CartDrawer } from "@/components/catalogo/CartDrawer";
 import { CheckoutModal } from "@/components/catalogo/CheckoutModal";
 import { VideoModal } from "@/components/catalogo/VideoModal";
 import { ReviewsSection } from "@/components/catalogo/ReviewsSection";
+import { ThemeToggle } from "@/components/catalogo/ThemeToggle";
+import { MisPedidosDrawer } from "@/components/pedido/MisPedidosDrawer";
+import { obtenerPedidosLocales } from "@/lib/order-history";
 
 type NavTab = "catalogo" | "encargos" | "abonar" | "chat";
 
@@ -50,6 +53,15 @@ export default function StorefrontHomePage() {
 
   const [productoSeleccionado, setProductoSeleccionado] = useState<ProductoRow | null>(null);
   const [videoModalData, setVideoModalData] = useState<{ url: string; titulo: string } | null>(null);
+  const [misPedidosOpen, setMisPedidosOpen] = useState(false);
+  const [pedidosLocalesCount, setPedidosLocalesCount] = useState(0);
+
+  useEffect(() => {
+    const syncCount = () => setPedidosLocalesCount(obtenerPedidosLocales().length);
+    syncCount();
+    window.addEventListener("ocumare:pedidos-updated", syncCount);
+    return () => window.removeEventListener("ocumare:pedidos-updated", syncCount);
+  }, []);
 
   const cargarProductos = useCallback(async () => {
     const supabase = createClient();
@@ -168,9 +180,7 @@ export default function StorefrontHomePage() {
     if (tab === "catalogo") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (tab === "encargos") {
-      const lastOrder =
-        typeof window !== "undefined" ? localStorage.getItem("ultimo_pedido_numero") : null;
-      window.location.href = lastOrder ? `/pedido/${lastOrder}` : "/pedido/buscar";
+      setMisPedidosOpen(true);
     } else if (tab === "abonar") {
       setIsCartOpen(true);
     } else if (tab === "chat" && whatsappHref) {
@@ -179,7 +189,7 @@ export default function StorefrontHomePage() {
   }
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#FAFAF9] text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#FAFAF9] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
       {/* 1. Cintillo Superior BCV en Vivo (SIN enlaces internos ni de administración) */}
       <div className="bg-[#064E3B] text-white border-b border-[#0D6E53]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-3 text-[11px] sm:text-xs">
@@ -205,18 +215,18 @@ export default function StorefrontHomePage() {
       </div>
 
       {/* 2. Header Adaptable Pegajoso */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-6">
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 shadow-sm transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
           {/* Logo / Marca */}
           <Link href="/" className="flex items-center gap-2.5 shrink-0 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#064E3B] text-[#84CC16] flex items-center justify-center shadow-sm shrink-0">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="font-display font-extrabold text-sm sm:text-base text-[#064E3B] tracking-tight block leading-tight truncate">
+              <span className="font-display font-extrabold text-sm sm:text-base text-[#064E3B] dark:text-[#84CC16] tracking-tight block leading-tight truncate">
                 {nombreTienda}
               </span>
-              <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
                 Ocumare · Valles del Tuy
               </span>
             </div>
@@ -231,18 +241,35 @@ export default function StorefrontHomePage() {
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar productos, marcas o accesorios..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-stone-50 text-sm focus:bg-white focus:border-[#064E3B] focus:ring-2 focus:ring-[#064E3B]/15 outline-none transition-all placeholder:text-slate-400"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-[#064E3B] dark:focus:border-[#84CC16] focus:ring-2 focus:ring-[#064E3B]/15 outline-none transition-all placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>
           </div>
 
           {/* Acciones Derecha */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={() => setMisPedidosOpen(true)}
+              className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors"
+              title="Mis Pedidos y Chat P2P"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Mis Pedidos</span>
+              {pedidosLocalesCount > 0 && (
+                <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#064E3B] dark:bg-[#84CC16] text-[#84CC16] dark:text-[#14532D] text-[10px] font-black flex items-center justify-center">
+                  {pedidosLocalesCount}
+                </span>
+              )}
+            </button>
+
             <Link
               href="/catalogo/pdf"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-[#064E3B]/40 hover:text-[#064E3B] text-xs font-bold transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[#064E3B]/40 dark:hover:border-[#84CC16]/50 hover:text-[#064E3B] dark:hover:text-[#84CC16] text-xs font-bold transition-colors"
               title="Ver Catálogo PDF"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -277,7 +304,7 @@ export default function StorefrontHomePage() {
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder="Buscar en el catálogo..."
-              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 bg-stone-50 text-sm focus:bg-white focus:border-[#064E3B] outline-none"
+              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-[#064E3B] dark:focus:border-[#84CC16] outline-none"
             />
           </div>
         </div>
@@ -361,7 +388,7 @@ export default function StorefrontHomePage() {
               className={`shrink-0 py-2 px-4 rounded-full text-xs font-display font-bold transition-all ${
                 categoriaActiva === "todas"
                   ? "bg-[#064E3B] text-[#84CC16] shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:border-[#064E3B]/30"
+                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-[#064E3B]/30 dark:hover:border-[#84CC16]/40"
               }`}
             >
               Todo
@@ -375,7 +402,7 @@ export default function StorefrontHomePage() {
                 className={`shrink-0 py-2 px-4 rounded-full text-xs font-display font-bold transition-all ${
                   categoriaActiva === c.id
                     ? "bg-[#064E3B] text-[#84CC16] shadow-sm"
-                    : "bg-white text-slate-600 border border-slate-200 hover:border-[#064E3B]/30"
+                    : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-[#064E3B]/30 dark:hover:border-[#84CC16]/40"
                 }`}
               >
                 {c.nombre}
@@ -384,13 +411,13 @@ export default function StorefrontHomePage() {
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-            <span className="text-xs font-semibold text-slate-500">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {loading ? "Cargando..." : `${productosFiltrados.length} productos`}
             </span>
             <select
               value={orden}
               onChange={(e) => setOrden(e.target.value)}
-              className="py-2 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold outline-none focus:border-[#064E3B] text-slate-700"
+              className="py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none focus:border-[#064E3B] dark:focus:border-[#84CC16] text-slate-700 dark:text-slate-200"
               aria-label="Ordenar productos"
             >
               <option value="destacados">Recomendados</option>
@@ -441,28 +468,38 @@ export default function StorefrontHomePage() {
             ))}
           </div>
         ) : productosFiltrados.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-2xl border border-slate-200 px-6">
-            <ShoppingBag className="w-10 h-10 mx-auto text-slate-300 mb-3" />
-            <h2 className="font-display font-bold text-slate-800 text-base">
+          <div className="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-6 space-y-3">
+            <ShoppingBag className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600" />
+            <h2 className="font-display font-bold text-slate-800 dark:text-slate-100 text-base">
               No se encontraron productos
             </h2>
-            <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {busqueda || categoriaActiva !== "todas"
-                ? "Prueba con otra búsqueda o selecciona otra categoría."
+                ? "Prueba con otra búsqueda, cambia de categoría o revisa tus pedidos guardados."
                 : "Aún no hay artículos activos publicados en la tienda."}
             </p>
-            {(busqueda || categoriaActiva !== "todas") && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              {(busqueda || categoriaActiva !== "todas") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusqueda("");
+                    setCategoriaActiva("todas");
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#064E3B] text-[#84CC16] text-xs font-bold"
+                >
+                  Ver todo el catálogo
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  setBusqueda("");
-                  setCategoriaActiva("todas");
-                }}
-                className="mt-4 px-5 py-2.5 rounded-xl bg-[#064E3B] text-[#84CC16] text-xs font-bold"
+                onClick={() => setMisPedidosOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-[#064E3B] dark:hover:border-[#84CC16]"
               >
-                Ver todo el catálogo
+                <Package className="w-3.5 h-3.5" />
+                <span>Mis Pedidos / Buscar Orden</span>
               </button>
-            )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 items-stretch">
@@ -493,14 +530,14 @@ export default function StorefrontHomePage() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="bg-white border border-slate-200 rounded-2xl p-5 flex items-center gap-4 shadow-sm"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center gap-4 shadow-sm"
               >
-                <div className="w-11 h-11 rounded-xl bg-[#064E3B]/10 text-[#064E3B] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-[#064E3B]/10 dark:bg-[#84CC16]/15 text-[#064E3B] dark:text-[#84CC16] flex items-center justify-center shrink-0">
                   <item.icon className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-sm font-bold text-slate-900 block">{item.label}</span>
-                  <span className="text-xs text-slate-500">{item.sub}</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 block">{item.label}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{item.sub}</span>
                 </div>
               </div>
             ))}
@@ -580,6 +617,7 @@ export default function StorefrontHomePage() {
       />
       <CartDrawer />
       <CheckoutModal />
+      <MisPedidosDrawer isOpen={misPedidosOpen} onClose={() => setMisPedidosOpen(false)} />
       {videoModalData && (
         <VideoModal
           videoUrl={videoModalData.url}
@@ -591,7 +629,7 @@ export default function StorefrontHomePage() {
 
       {/* Barra de Navegación Inferior Móvil */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl sm:hidden"
+        className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-2xl sm:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="grid grid-cols-4 h-16">
@@ -599,7 +637,7 @@ export default function StorefrontHomePage() {
             type="button"
             onClick={() => handleNavClick("catalogo")}
             className={`flex flex-col items-center justify-center gap-0.5 ${
-              activeNav === "catalogo" ? "text-[#064E3B]" : "text-slate-400"
+              activeNav === "catalogo" ? "text-[#064E3B] dark:text-[#84CC16]" : "text-slate-400"
             }`}
           >
             <Home className="w-5 h-5" />
@@ -609,8 +647,8 @@ export default function StorefrontHomePage() {
           <button
             type="button"
             onClick={() => handleNavClick("encargos")}
-            className={`flex flex-col items-center justify-center gap-0.5 ${
-              activeNav === "encargos" ? "text-[#064E3B]" : "text-slate-400"
+            className={`flex flex-col items-center justify-center gap-0.5 relative ${
+              activeNav === "encargos" ? "text-[#064E3B] dark:text-[#84CC16]" : "text-slate-400"
             }`}
           >
             <Package className="w-5 h-5" />
@@ -630,7 +668,7 @@ export default function StorefrontHomePage() {
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-bold text-[#064E3B]">Carrito</span>
+            <span className="text-[10px] font-bold text-[#064E3B] dark:text-[#84CC16]">Carrito</span>
           </button>
 
           <button
@@ -638,7 +676,7 @@ export default function StorefrontHomePage() {
             onClick={() => handleNavClick("chat")}
             disabled={!whatsappHref}
             className={`flex flex-col items-center justify-center gap-0.5 disabled:opacity-40 ${
-              activeNav === "chat" ? "text-[#064E3B]" : "text-slate-400"
+              activeNav === "chat" ? "text-[#064E3B] dark:text-[#84CC16]" : "text-slate-400"
             }`}
           >
             <MessageCircle className="w-5 h-5" />

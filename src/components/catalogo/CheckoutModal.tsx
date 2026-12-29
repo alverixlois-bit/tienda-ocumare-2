@@ -31,6 +31,7 @@ import { MetodoEntrega, PuntoEntregaRow } from "@/types/database.types";
 import { formatoUSD, formatoVES } from "@/utils/currency";
 import { obtenerConfiguracionTienda, ConfiguracionTiendaData } from "@/actions/config";
 import { crearPedidoAction } from "@/actions/orders";
+import { guardarPedidoLocal } from "@/lib/order-history";
 
 const DEFAULT_PUNTOS_ENTREGA = [
   { id: "pto-1", nombre: "Plaza Bolívar Ocumare (Kiosco Central al lado de la estatua)", direccion: "Casco Central Ocumare", horario: "Lun-Sáb 9:00 AM - 4:00 PM" },
@@ -224,7 +225,16 @@ export function CheckoutModal() {
       limpiarCarrito();
       setIsCheckoutOpen(false);
 
-      const trackingId = res.numeroOrden || res.pedidoId;
+      const trackingId = res.numeroOrden || res.pedidoId || "";
+      if (trackingId) {
+        guardarPedidoLocal({
+          id: trackingId,
+          codigo_orden: res.numeroOrden || trackingId,
+          fecha: new Date().toISOString(),
+          total_usd: subtotalUSD,
+          estatus: referenciaPago.trim() || comprobanteUrl ? "pendiente_validar" : "pendiente_abono",
+        });
+      }
       router.push(`/pedido/${trackingId}`);
     } catch (err: any) {
       console.error("Error al confirmar encargo:", err);

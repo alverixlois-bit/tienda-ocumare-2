@@ -18,6 +18,12 @@ import {
   Copy,
   Check,
   Printer,
+  Clock,
+  Search,
+  MessageSquare,
+  ExternalLink,
+  Loader2,
+  WifiOff,
 } from "lucide-react";
 import { OrdenRow, OrdenItemRow } from "@/types/database.types";
 import { createClient } from "@/lib/supabase/client";
@@ -26,9 +32,26 @@ import { PaymentDetailsBox } from "@/components/pedido/PaymentDetailsBox";
 import { WhatsAppReporterBox } from "@/components/pedido/WhatsAppReporterBox";
 import { OrderP2PChat } from "@/components/pedido/OrderP2PChat";
 import { DigitalReceiptModal } from "@/components/shared/DigitalReceiptModal";
-import { obtenerOrdenPorCodigo } from "@/services/orders.service";
+import {
+  obtenerOrdenPorCodigo,
+  buscarOrdenesPublicas,
+  subirComprobantePago,
+  OrdenBusquedaPublica,
+} from "@/services/orders.service";
+import { adjuntarComprobanteClienteAction } from "@/actions/orders";
 import { formatoUSD, formatoVES } from "@/utils/currency";
 import { obtenerConfiguracionTienda, ConfiguracionTiendaData } from "@/actions/config";
+import {
+  guardarPedidoLocal,
+  obtenerPedidosLocales,
+  PedidoLocalItem,
+} from "@/lib/order-history";
+import {
+  obtenerComprobantesPendientesPorOrden,
+  eliminarComprobantePendiente,
+  actualizarIntentoComprobante,
+  ComprobantePendiente,
+} from "@/lib/receipt-queue";
 
 function isUUID(str: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
@@ -43,9 +66,28 @@ export default function PedidoPage() {
   const [configTienda, setConfigTienda] = useState<ConfiguracionTiendaData | null>(null);
   const [loading, setLoading] = useState(true);
   const [mostrarComprobante, setMostrarComprobante] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [lastChatActivity, setLastChatActivity] = useState<string | null>(null);
+  const [pedidosLocales, setPedidosLocales] = useState<PedidoLocalItem[]>([]);
+  const [consultaBuscar, setConsultaBuscar] = useState("");
+  const [buscandoOrden, setBuscandoOrden] = useState(false);
+  const [resultadosBusqueda, setResultadosBusqueda] = useState<OrdenBusquedaPublica[] | null>(null);
+  const [pendientesCola, setPendientesCola] = useState<ComprobantePendiente[]>([]);
+  const [reintentandoCola, setReintentandoCola] = useState(false);
   const qrPrintRef = useRef<HTMLCanvasElement>(null);
 
   const supabase = createClient();
+
+  function copyQuick(text: string, key: string) {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  }
+
+  useEffect(() => {
+    setPedidosLocales(obtenerPedidosLocales());
+  }, []);
 
   // Generar QR para impresión cuando la orden esté disponible
   useEffect(() => {
@@ -111,6 +153,16 @@ export default function PedidoPage() {
       // Si se encontró la orden, asignar y cargar items
       if (encontrada) {
         setOrden(encontrada);
+        guardarPedidoLocal({
+          id: encontrada.id,
+          codigo_orden: encontrada.numero,
+          fecha: encontrada.created_at,
+          total_usd: Number(encontrada.total_usd || 0),
+          estatus: encontrada.estado,
+          updated_at: encontrada.updated_at,
+        });
+        const pendientes = await obtenerComprobantesPendientesPorOrden(encontrada.id);
+        setPendientesCola(pendientes);
 
         // Cargar ítems vinculados
         const idsBuscados = Array.from(new Set([encontrada.id, cleanId, encontrada.numero].filter(Boolean)));
@@ -140,6 +192,55 @@ export default function PedidoPage() {
     }
   }
 
+  useEffect(() => {
+    if (!orden?.id) return;
+    const syncCola = async () => {
+      const list = await obtenerComprobantesPendientesPorOrden(orden.id);
+      setPendientesCola(list);
+    };
+    window.addEventListener("ocumare:receipt-queue-updated", syncCola);
+    return () => window.removeEventListener("ocumare:receipt-queue-updated", syncCola);
+  }, [orden?.id]);
+
+  async function reintentarSubidaDesdePagina(item: ComprobantePendiente) {
+    if (!orden?.id) return;
+    setReintentandoCola(true);
+    try {
+      const fileObj = new File([item.blob], item.fileName, {
+        type: item.mimeType || item.blob.type || "image/jpeg",
+      });
+      const { path, error } = await subirComprobantePago(supabase, fileObj);
+      if (error || !path) {
+        await actualizarIntentoComprobante(item.id, item.intentos + 1, error || "Error de red");
+      } else {
+        const res = await adjuntarComprobanteClienteAction(orden.id, path);
+        if (res.success) {
+          await eliminarComprobantePendiente(item.id);
+          await cargarOrden();
+        } else {
+          await actualizarIntentoComprobante(item.id, item.intentos + 1, res.error || "No se pudo vincular");
+        }
+      }
+    } finally {
+      const list = await obtenerComprobantesPendientesPorOrden(orden.id);
+      setPendientesCola(list);
+      setReintentandoCola(false);
+    }
+  }
+
+  async function handleBuscarOrdenPerdida(e: React.FormEvent) {
+    e.preventDefault();
+    const q = consultaBuscar.trim();
+    if (q.length < 3) return;
+    setBuscandoOrden(true);
+    try {
+      const { data } = await buscarOrdenesPublicas(supabase, q);
+      setResultadosBusqueda(data);
+    } finally {
+      setBuscandoOrden(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-400 p-6">
@@ -152,24 +253,139 @@ export default function PedidoPage() {
 
   if (!orden) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-400 p-6 text-center">
-        <ShoppingBag className="w-12 h-12 text-slate-600 mb-4" />
-        <h2 className="text-xl font-bold text-white">Pedido no encontrado</h2>
-        <p className="text-xs text-slate-400 mt-1 max-w-sm">
-          No pudimos localizar la orden solicitada. Verifica el enlace o regresa al catálogo.
-        </p>
-        <Link
-          href="/catalogo"
-          className="mt-6 px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-colors"
-        >
-          Volver al Catálogo
-        </Link>
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-300 p-4 sm:p-6">
+        <div className="w-full max-w-lg bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-cyan-400">
+              <ShoppingBag className="w-7 h-7" />
+            </div>
+            <h2 className="text-xl font-bold text-white">Pedido no encontrado</h2>
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
+              No pudimos localizar la orden solicitada. Puedes buscarla por tu código de orden o número de teléfono, o abrir una de tus órdenes recientes.
+            </p>
+          </div>
+
+          {/* Buscador por código de orden o teléfono */}
+          <form onSubmit={handleBuscarOrdenPerdida} className="space-y-2">
+            <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
+              Buscar por Código de Orden o Teléfono
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={consultaBuscar}
+                  onChange={(e) => setConsultaBuscar(e.target.value)}
+                  placeholder="Ej: ORD-475944 o 04121234567"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-cyan-500 outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={buscandoOrden || consultaBuscar.trim().length < 3}
+                className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {buscandoOrden ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                <span>Buscar</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Resultados de búsqueda */}
+          {resultadosBusqueda !== null && (
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                Resultados ({resultadosBusqueda.length})
+              </span>
+              {resultadosBusqueda.length === 0 ? (
+                <p className="text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-center">
+                  No encontramos coincidencias. Verifica el código o teléfono.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {resultadosBusqueda.map((res) => (
+                    <Link
+                      key={res.id}
+                      href={`/pedido/${res.codigo_orden}`}
+                      className="flex items-center justify-between p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 hover:border-emerald-400 text-xs transition-colors"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-emerald-300 block">
+                          #{res.codigo_orden}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {res.cliente_nombre || "Cliente"} • {formatoUSD(res.total_usd)}
+                        </span>
+                      </div>
+                      <ExternalLink className="w-4 h-4 text-emerald-400 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Órdenes recientes en localStorage ("Mis Pedidos") */}
+          {pedidosLocales.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                Mis Pedidos Recientes en este Dispositivo
+              </span>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {pedidosLocales.slice(0, 5).map((ped) => (
+                  <div
+                    key={ped.codigo_orden}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-white block truncate">
+                        #{ped.codigo_orden}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block">
+                        {new Date(ped.fecha).toLocaleDateString("es-VE")} • {formatoUSD(ped.total_usd)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        href={`/pedido/${ped.codigo_orden}`}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px]"
+                      >
+                        Abrir
+                      </Link>
+                      <Link
+                        href={`/pedido/${ped.codigo_orden}#chat-p2p`}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1"
+                      >
+                        <MessageSquare className="w-3 h-3" />
+                        <span>Chat</span>
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-center">
+            <Link
+              href="/"
+              className="w-full text-center px-5 py-2.5 rounded-xl bg-[#064E3B] hover:bg-[#0D6E53] text-[#84CC16] font-bold text-xs transition-colors"
+            >
+              Volver al Catálogo
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
   const esAbono = orden.modalidad_pago === "abono";
   const abonoPendiente = orden.estado === "pendiente" || orden.estado === "pendiente_abono";
+  const ultimaActualizacionIso =
+    lastChatActivity && new Date(lastChatActivity) > new Date(orden.updated_at || orden.created_at)
+      ? lastChatActivity
+      : orden.updated_at || orden.created_at;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between">
@@ -190,15 +406,36 @@ export default function PedidoPage() {
               <div className="h-6 w-[1px] bg-slate-800 shrink-0" />
 
               <div className="min-w-0">
-                <span className="font-extrabold text-white text-sm sm:text-base block font-mono truncate">
-                  Orden #{orden.numero}
-                </span>
-                <span className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
-                  <Calendar className="w-3 h-3 shrink-0" />
-                  <span className="truncate">
-                    {new Date(orden.created_at).toLocaleString("es-VE")}
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-white text-sm sm:text-base font-mono truncate">
+                    Orden #{orden.numero}
                   </span>
-                </span>
+                  <button
+                    type="button"
+                    onClick={() => copyQuick(orden.numero, "header_codigo")}
+                    className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+                    title="Copiar código de orden"
+                  >
+                    {copiedKey === "header_codigo" ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+                  <span className="flex items-center gap-1 truncate">
+                    <Calendar className="w-3 h-3 shrink-0" />
+                    <span>{new Date(orden.created_at).toLocaleString("es-VE")}</span>
+                  </span>
+                  <span className="hidden sm:inline text-slate-600">•</span>
+                  <span className="inline-flex items-center gap-1 text-cyan-300 font-mono">
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <span>
+                      Última act.: {new Date(ultimaActualizacionIso).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -262,16 +499,50 @@ export default function PedidoPage() {
             type="button"
             onClick={() => {
               if (orden.pin_entrega) {
-                navigator.clipboard.writeText(orden.pin_entrega);
-                alert(`PIN ${orden.pin_entrega} copiado al portapapeles.`);
+                copyQuick(orden.pin_entrega, "pin_entrega");
               }
             }}
             className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white transition-all flex items-center justify-center gap-1.5 self-start sm:self-center shrink-0"
           >
-            <Copy className="w-3.5 h-3.5" />
-            <span>Copiar PIN</span>
+            {copiedKey === "pin_entrega" ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#84CC16]" />
+                <span>PIN Copiado</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copiar PIN</span>
+              </>
+            )}
           </button>
         </div>
+
+        {/* Banner de Comprobante en Cola IndexedDB (Señal inestable) */}
+        {pendientesCola.length > 0 && (
+          <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-amber-200 min-w-0">
+              <WifiOff className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <p className="font-bold text-white">
+                  Tienes un capture pendiente de reintento ({pendientesCola[0].fileName})
+                </p>
+                <p className="text-[11px] text-amber-300/80 font-mono">
+                  Guardado en este dispositivo · Intentos: {pendientesCola[0].intentos} · Se subirá automáticamente al recuperar conexión
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={reintentandoCola}
+              onClick={() => reintentarSubidaDesdePagina(pendientesCola[0])}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${reintentandoCola ? "animate-spin" : ""}`} />
+              <span>{reintentandoCola ? "Reintentando..." : "Reintentar subida"}</span>
+            </button>
+          </div>
+        )}
 
         {/* Línea de tiempo visual del pedido */}
         <OrderStatusTracker estado={orden.estado} />
@@ -282,6 +553,8 @@ export default function PedidoPage() {
             montoAbonoUsd={esAbono ? orden.monto_inicial_usd : orden.total_usd}
             montoAbonoVes={esAbono ? orden.monto_inicial_ves : orden.total_ves}
             tasaBcv={orden.tasa_cambio_bcv}
+            codigoOrden={orden.numero}
+            referenciaPago={orden.referencia_pago}
             configTienda={configTienda}
           />
         )}
@@ -417,6 +690,7 @@ export default function PedidoPage() {
             <OrderP2PChat
               orden={orden}
               onOrderUpdated={cargarOrden}
+              onLastActivity={(iso) => setLastChatActivity(iso)}
             />
           </div>
         </div>
@@ -457,6 +731,7 @@ export default function PedidoPage() {
             created_at: orden.created_at,
             referencia_pago: orden.referencia_pago,
             guia_seguimiento: (orden as any).guia_seguimiento,
+            pin_entrega: orden.pin_entrega,
           }}
           tasaBcv={parseFloat(String(orden.tasa_cambio_bcv || 36.5))}
           onClose={() => setMostrarComprobante(false)}
