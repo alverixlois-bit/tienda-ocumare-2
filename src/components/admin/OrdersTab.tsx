@@ -74,7 +74,6 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
     const channel = supabase
       .channel("ordenes_realtime_admin")
       .on("postgres_changes", { event: "*", schema: "public", table: "ordenes" }, () => cargarOrdenes())
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => cargarOrdenes())
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, []);
@@ -89,6 +88,9 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
         setOrdenes([]);
       } else {
         setOrdenes(data);
+        setOrdenSeleccionada((prev) =>
+          prev ? data.find((o) => o.id === prev.id) || prev : null
+        );
       }
     } catch (err) {
       console.error("Error al cargar pedidos:", err);
@@ -114,9 +116,20 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
   }
 
   function abrirGeneradorGuia(orden: OrdenRow) {
+    const esPersonal =
+      orden.metodo_entrega === "personal" ||
+      orden.tipo_entrega === "entrega_personal" ||
+      orden.tipo_entrega === "personal";
+    const empresaInicial = esPersonal
+      ? "personal"
+      : orden.metodo_entrega === "mrw"
+      ? "MRW"
+      : orden.metodo_entrega === "tealca"
+      ? "Tealca"
+      : "Zoom";
     setGuiaOrden(orden);
-    setGuiaEmpresa("Zoom");
-    setGuiaMensaje(generarMensajeGuia(orden, "Zoom"));
+    setGuiaEmpresa(empresaInicial);
+    setGuiaMensaje(generarMensajeGuia(orden, empresaInicial));
   }
 
   function handleEmpresaGuiaChange(empresa: string) {
@@ -303,7 +316,7 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
       {/* ✅ MODAL GENERADOR DE MENSAJE WHATSAPP */}
       {guiaOrden && (
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm">
-          <div className="w-full sm:max-w-md bg-[#0B1320] border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+          <div className="w-full sm:max-w-md bg-[#0B1320] border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
             <div className="sm:hidden flex justify-center pt-3 pb-1">
               <div className="w-10 h-1 rounded-full bg-slate-700" />
             </div>
@@ -319,7 +332,7 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4 overflow-y-auto flex-1 min-h-0">
               {/* Selector de empresa */}
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Vía / Método:</label>

@@ -267,6 +267,52 @@ export async function validarPinEntregaAction(
   }
 }
 
+export async function obtenerUrlComprobanteAction(
+  pathOrUrl: string | null | undefined
+): Promise<{ url: string | null; isPdf?: boolean; error?: string }> {
+  try {
+    await requireAdmin();
+    const raw = (pathOrUrl || "").trim();
+    if (!raw) {
+      return { url: null, error: "No hay comprobante adjunto en esta orden." };
+    }
+
+    // Si es una URL externa (no del bucket privado comprobantes), devolverla directamente
+    if (/^https?:\/\//i.test(raw) && !raw.includes("/comprobantes/")) {
+      return { url: raw, isPdf: /\.pdf($|\?)/i.test(raw) };
+    }
+
+    let cleanPath = raw;
+    const matchBucket = raw.match(/\/comprobantes\/([^?]+)/i);
+    if (matchBucket && matchBucket[1]) {
+      cleanPath = decodeURIComponent(matchBucket[1]);
+    } else if (cleanPath.startsWith("comprobantes/")) {
+      cleanPath = cleanPath.slice("comprobantes/".length);
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.storage
+      .from("comprobantes")
+      .createSignedUrl(cleanPath, 3600);
+
+    if (error || !data?.signedUrl) {
+      return {
+        url: null,
+        error: error
+          ? extraerMensajeSupabase(error)
+          : "No se pudo generar la URL firmada del comprobante.",
+      };
+    }
+
+    return {
+      url: data.signedUrl,
+      isPdf: /\.pdf($|\?)/i.test(cleanPath),
+    };
+  } catch (err: unknown) {
+    return { url: null, error: extraerMensajeSupabase(err) };
+  }
+}
+
 export async function enviarMensajeChatAction({
   ordenId,
   remitente,
@@ -290,12 +336,26 @@ export async function enviarMensajeChatAction({
       await requireAdmin();
     }
 
+    let resolvedOrdenUuid = esUuidValido(ordenId) ? ordenId : null;
+    if (!resolvedOrdenUuid && ordenId?.trim()) {
+      const { data: ordData } = await sb
+        .from("ordenes")
+        .select("id")
+        .eq("codigo_orden", ordenId.trim())
+        .maybeSingle();
+      if (ordData?.id) resolvedOrdenUuid = ordData.id;
+    }
+
+    if (!resolvedOrdenUuid) {
+      return { success: false, error: "Orden no válida para asociar el mensaje." };
+    }
+
     const { data, error } = await sb
       .from("chat_mensajes")
       .insert([
         {
           canal_tipo: "cliente_p2p",
-          orden_id: esUuidValido(ordenId) ? ordenId : null,
+          orden_id: resolvedOrdenUuid,
           emisor_tipo: remitente,
           contenido: mensaje?.trim() || null,
           adjunto_url: archivoUrl || null,
@@ -311,6 +371,52 @@ export async function enviarMensajeChatAction({
     revalidatePath(`/pedido/${ordenId}`);
     revalidatePath("/admin");
     return { success: true, data };
+  } catch (err: unknown) {
+    return { success: false, error: extraerMensajeSupabase(err) };
+  }
+}
+
+export async function adjuntarComprobanteClienteAction(
+  ordenId: string,
+  capturePath: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!esUuidValido(ordenId)) {
+      return { success: false, error: "Identificador de orden inválido." };
+    }
+    const cleanPath = capturePath.trim();
+    if (!cleanPath) {
+      return { success: false, error: "Ruta de comprobante inválida." };
+    }
+
+    const supabase = await createClient();
+    const sb = supabase as any;
+
+    const { data: okRpc, error: updErr } = await sb.rpc("adjuntar_comprobante_orden_publica", {
+      p_orden_id: ordenId,
+      p_capture_path: cleanPath,
+    });
+
+    if (updErr) return { success: false, error: extraerMensajeSupabase(updErr) };
+    if (!okRpc) {
+      return {
+        success: false,
+        error: "No se pudo actualizar el comprobante (la orden ya fue verificada o no existe).",
+      };
+    }
+
+    await sb.from("chat_mensajes").insert([
+      {
+        canal_tipo: "cliente_p2p",
+        orden_id: ordenId,
+        emisor_tipo: "cliente",
+        contenido: "📸 Adjunté un comprobante de pago para su verificación.",
+      },
+    ]);
+
+    revalidatePath(`/pedido/${ordenId}`);
+    revalidatePath("/admin");
+    return { success: true };
   } catch (err: unknown) {
     return { success: false, error: extraerMensajeSupabase(err) };
   }

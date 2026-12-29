@@ -31,8 +31,10 @@ import { DigitalReceiptModal } from "@/components/shared/DigitalReceiptModal";
 import {
   actualizarEstadoOrdenAction,
   asignarGuiaEnvioAction,
+  obtenerUrlComprobanteAction,
   validarPinEntregaAction,
 } from "@/actions/orders";
+import { listarOrdenes } from "@/services/orders.service";
 
 interface CentroMandoTabProps {
   tasaBcv: number;
@@ -54,6 +56,9 @@ export function CentroMandoTab({
 
   // Modales
   const [modalCaptureUrl, setModalCaptureUrl] = useState<string | null>(null);
+  const [modalCaptureIsPdf, setModalCaptureIsPdf] = useState(false);
+  const [loadingCapture, setLoadingCapture] = useState(false);
+  const [errorCapture, setErrorCapture] = useState<string | null>(null);
   const [ordenParaCapture, setOrdenParaCapture] = useState<OrdenRow | null>(null);
 
   const [modalGuiaOrden, setModalGuiaOrden] = useState<OrdenRow | null>(null);
@@ -83,13 +88,6 @@ export function CentroMandoTab({
           cargarOrdenes();
         }
       )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "pedidos" },
-        () => {
-          cargarOrdenes();
-        }
-      )
       .subscribe();
 
     return () => {
@@ -100,59 +98,33 @@ export function CentroMandoTab({
   async function cargarOrdenes() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("ordenes")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (data && data.length > 0) {
-        setOrdenes(data);
+      const { data, error } = await listarOrdenes(supabase);
+      if (error) {
+        console.warn("Aviso cargando órdenes:", error);
       } else {
-        // Fallback a pedidos
-        const { data: peds } = await supabase
-          .from("pedidos")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (peds) {
-          const mapped: OrdenRow[] = peds.map((p: any) => ({
-            id: String(p.id),
-            numero: p.numero_orden || `PED-${String(p.id).slice(0, 8)}`,
-            tienda_id: "00000000-0000-0000-0000-000000000001",
-            cliente_id: null,
-            cliente_nombre: p.cliente_nombre || "Cliente",
-            cliente_telefono: p.cliente_telefono || "",
-            cliente_email: null,
-            direccion_entrega: p.agencia_envio || "",
-            metodo_entrega: (p.agencia_envio || "").toLowerCase().includes("personal") ? "personal" : "zoom",
-            modalidad_pago: "abono",
-            estado: p.estado_pago || "pendiente",
-            moneda_base: "USD",
-            tasa_cambio_bcv: String(tasaBcv),
-            subtotal_usd: "0.00",
-            total_usd: "0.00",
-            total_ves_exacto: "0.00",
-            total_ves: "0.00",
-            monto_inicial_usd: "0.00",
-            monto_inicial_ves: "0.00",
-            saldo_pendiente_usd: "0.00",
-            saldo_pendiente_ves: "0.00",
-            redondeo_ves_entero: false,
-            comprobante_url: p.comprobante_url || null,
-            referencia_pago: p.referencia_pago || null,
-            pin_entrega: p.pin_entrega || "8492",
-            tipo_entrega: p.tipo_entrega || "nacional",
-            notas: null,
-            created_at: p.created_at || new Date().toISOString(),
-            updated_at: p.created_at || new Date().toISOString(),
-          }));
-          setOrdenes(mapped);
-        }
+        setOrdenes(data);
       }
     } catch (e) {
       console.error("Error al cargar ordenes:", e);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function abrirModalCapture(ord: OrdenRow) {
+    setOrdenParaCapture(ord);
+    setModalCaptureUrl(null);
+    setModalCaptureIsPdf(false);
+    setErrorCapture(null);
+    setLoadingCapture(true);
+
+    const res = await obtenerUrlComprobanteAction(ord.comprobante_url);
+    setLoadingCapture(false);
+    if (res.url) {
+      setModalCaptureUrl(res.url);
+      setModalCaptureIsPdf(Boolean(res.isPdf));
+    } else {
+      setErrorCapture(res.error || "No se pudo cargar el comprobante.");
     }
   }
 
@@ -620,10 +592,7 @@ export function CentroMandoTab({
                       {ord.comprobante_url ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            setModalCaptureUrl(ord.comprobante_url);
-                            setOrdenParaCapture(ord);
-                          }}
+                          onClick={() => abrirModalCapture(ord)}
                           className="min-h-[38px] px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 font-semibold text-[11px] flex items-center gap-1"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -799,10 +768,7 @@ export function CentroMandoTab({
                         {ord.comprobante_url ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              setModalCaptureUrl(ord.comprobante_url);
-                              setOrdenParaCapture(ord);
-                            }}
+                            onClick={() => abrirModalCapture(ord)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold text-[11px] transition-colors"
                           >
                             <Eye className="w-3 h-3" />
@@ -905,9 +871,9 @@ export function CentroMandoTab({
       </div>
 
       {/* Modal Visualizador de Capture de Pago */}
-      {modalCaptureUrl && ordenParaCapture && (
+      {ordenParaCapture && (
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full sm:max-w-lg bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto">
+          <div className="relative w-full sm:max-w-lg bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="font-display font-bold text-white text-sm">
@@ -922,6 +888,7 @@ export function CentroMandoTab({
                 onClick={() => {
                   setModalCaptureUrl(null);
                   setOrdenParaCapture(null);
+                  setErrorCapture(null);
                 }}
                 className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"
               >
@@ -929,30 +896,55 @@ export function CentroMandoTab({
               </button>
             </div>
 
-            <div className="max-h-[60vh] overflow-y-auto rounded-2xl bg-black flex items-center justify-center border border-slate-800">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={modalCaptureUrl}
-                alt="Capture de pago"
-                className="max-w-full max-h-[55vh] object-contain"
-              />
+            <div className="max-h-[55dvh] overflow-y-auto rounded-2xl bg-black flex items-center justify-center border border-slate-800 min-h-[160px] p-2">
+              {loadingCapture ? (
+                <div className="flex items-center gap-2 text-xs text-slate-400 py-8">
+                  <RefreshCw className="w-4 h-4 animate-spin text-cyan-400" />
+                  <span>Cargando comprobante privado...</span>
+                </div>
+              ) : errorCapture || !modalCaptureUrl ? (
+                <div className="text-center p-4 text-xs text-amber-300 space-y-1">
+                  <AlertCircle className="w-6 h-6 mx-auto text-amber-400" />
+                  <p>{errorCapture || "No hay imagen disponible."}</p>
+                </div>
+              ) : modalCaptureIsPdf ? (
+                <a
+                  href={modalCaptureUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-cyan-300 text-xs font-semibold hover:border-cyan-500"
+                >
+                  Abrir Comprobante PDF en nueva pestaña
+                </a>
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={modalCaptureUrl}
+                  alt="Capture de pago"
+                  className="max-w-full max-h-[50dvh] object-contain"
+                />
+              )}
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <a
-                href={modalCaptureUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs text-cyan-400 hover:underline"
-              >
-                Abrir en nueva pestaña
-              </a>
+            <div className="flex items-center justify-between gap-2 pt-2">
+              {modalCaptureUrl ? (
+                <a
+                  href={modalCaptureUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-cyan-400 hover:underline"
+                >
+                  Abrir original
+                </a>
+              ) : (
+                <span />
+              )}
 
               {ordenParaCapture.estado !== "abono_verificado" && ordenParaCapture.estado !== "pagada" && (
                 <button
                   type="button"
                   onClick={() => handleVerificarPago(ordenParaCapture.id)}
-                  className="px-4 py-2 rounded-xl bg-[#84CC16] hover:bg-[#65A30D] text-[#14532D] font-display font-black text-xs flex items-center gap-1.5 shadow-md"
+                  className="px-4 py-2.5 rounded-xl bg-[#84CC16] hover:bg-[#65A30D] text-[#14532D] font-display font-black text-xs flex items-center gap-1.5 shadow-md"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Aprobar y Verificar Pago</span>
@@ -968,7 +960,7 @@ export function CentroMandoTab({
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <form
             onSubmit={handleGuardarGuia}
-            className="relative w-full sm:max-w-md bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
+            className="relative w-full sm:max-w-md bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h4 className="font-display font-bold text-white text-sm">
@@ -1040,7 +1032,7 @@ export function CentroMandoTab({
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <form
             onSubmit={handleValidarPin}
-            className="relative w-full sm:max-w-sm bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
+            className="relative w-full sm:max-w-sm bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

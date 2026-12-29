@@ -125,12 +125,12 @@ export function StoreSettingsTab({ onTasaUpdated, showToast }: StoreSettingsProp
         setFacebookUrl(config.facebook_url || "");
 
         // WhatsApp
-        setWhatsapp1(config.whatsapp_1 || "+584120000001");
-        setWhatsapp1Nombre(config.whatsapp_1_nombre || "Ventas 1 (Principal)");
-        setWhatsapp2(config.whatsapp_2 || "+584140000002");
-        setWhatsapp2Nombre(config.whatsapp_2_nombre || "Ventas 2 (Soporte)");
-        setWhatsapp3(config.whatsapp_3 || "+584160000003");
-        setWhatsapp3Nombre(config.whatsapp_3_nombre || "Ventas 3 (Despachos)");
+        setWhatsapp1(config.whatsapp_1 || "");
+        setWhatsapp1Nombre(config.whatsapp_1_nombre || "Ventas Principal");
+        setWhatsapp2(config.whatsapp_2 || "");
+        setWhatsapp2Nombre(config.whatsapp_2_nombre || "Soporte");
+        setWhatsapp3(config.whatsapp_3 || "");
+        setWhatsapp3Nombre(config.whatsapp_3_nombre || "Despachos");
 
         // Pago Móvil
         if (config.pago_movil_banco) setPagoMovilBanco(config.pago_movil_banco);
