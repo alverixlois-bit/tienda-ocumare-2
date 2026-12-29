@@ -6,6 +6,8 @@ import { requireAdmin } from "@/lib/supabase/auth";
 import { registrarAccionAuditoria } from "@/lib/audit";
 import { extraerMensajeSupabase } from "@/services/catalog.service";
 import { DEFAULT_STORE_NAME, DEFAULT_STORE_SLOGAN } from "@/services/config.service";
+import type { StorefrontConfig, StorefrontHistoryEntry } from "@/types/storefront-config";
+import { DEFAULT_STOREFRONT_CONFIG, normalizarStorefrontConfig } from "@/lib/storefront-config";
 
 export interface TasaBCVResponse {
   success: boolean;
@@ -43,6 +45,10 @@ export interface ConfiguracionTiendaData {
   otros_metodos_pago?: string | null;
   moneda_secundaria?: string;
   tasas_monedas?: Record<string, number>;
+  vista_catalogo_config?: StorefrontConfig | null;
+  vista_catalogo_borrador?: StorefrontConfig | null;
+  vista_catalogo_historial?: StorefrontHistoryEntry[] | null;
+  config_version?: number;
 }
 
 export interface CuentaBancaria {
@@ -98,6 +104,10 @@ const COLUMNAS_CONFIG = new Set([
   "mostrar_ofertas",
   "moneda_secundaria",
   "tasas_monedas",
+  "vista_catalogo_config",
+  "vista_catalogo_borrador",
+  "vista_catalogo_historial",
+  "config_version",
 ]);
 
 export async function obtenerConfiguracionTienda(): Promise<ConfiguracionTiendaData> {
@@ -144,6 +154,141 @@ export async function obtenerConfiguracionTienda(): Promise<ConfiguracionTiendaD
   } catch {
     return empty;
   }
+}
+
+export async function guardarBorradorVistaCatalogoAction(
+  config: StorefrontConfig
+): Promise<{ success: boolean; config?: StorefrontConfig; error?: string }> {
+  try {
+    const admin = await requireAdmin();
+    const supabase = await createClient();
+    const normalized = normalizarStorefrontConfig(config);
+
+    const { error } = await (supabase as any)
+      .from("configuracion_tienda")
+      .update({
+        vista_catalogo_borrador: normalized,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", 1);
+
+    if (error) {
+      return { success: false, error: extraerMensajeSupabase(error) };
+    }
+
+    await registrarAccionAuditoria({
+      email: admin.email,
+      accion: "guardar_borrador_vista_catalogo",
+      tabla: "configuracion_tienda",
+      registroId: "1",
+      detalles: { preset: normalized.preset },
+    });
+
+    revalidatePath("/admin");
+    return { success: true, config: normalized };
+  } catch (err: unknown) {
+    return { success: false, error: extraerMensajeSupabase(err) };
+  }
+}
+
+export async function publicarVistaCatalogoAction(
+  config: StorefrontConfig,
+  nota?: string
+): Promise<{
+  success: boolean;
+  config?: StorefrontConfig;
+  version?: number;
+  historial?: StorefrontHistoryEntry[];
+  error?: string;
+}> {
+  try {
+    const admin = await requireAdmin();
+    const supabase = await createClient();
+    const sb = supabase as any;
+
+    const { data: actual } = await sb
+      .from("configuracion_tienda")
+      .select("vista_catalogo_config, vista_catalogo_historial, config_version")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const prevVersion = Number(actual?.config_version) || 1;
+    const nextVersion = prevVersion + 1;
+    const prevHistorial: StorefrontHistoryEntry[] = Array.isArray(actual?.vista_catalogo_historial)
+      ? actual.vista_catalogo_historial
+      : [];
+
+    const prevConfig = actual?.vista_catalogo_config
+      ? normalizarStorefrontConfig(actual.vista_catalogo_config)
+      : null;
+
+    const nuevoHistorial: StorefrontHistoryEntry[] = prevConfig
+      ? [
+          {
+            version: prevVersion,
+            savedAt: new Date().toISOString(),
+            savedBy: admin.email,
+            nota: nota || `Versión ${prevVersion}`,
+            config: prevConfig,
+          },
+          ...prevHistorial,
+        ].slice(0, 15)
+      : prevHistorial;
+
+    const normalized = {
+      ...normalizarStorefrontConfig(config),
+      version: nextVersion,
+    };
+
+    const { error } = await sb
+      .from("configuracion_tienda")
+      .update({
+        vista_catalogo_config: normalized,
+        vista_catalogo_borrador: normalized,
+        vista_catalogo_historial: nuevoHistorial,
+        config_version: nextVersion,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", 1);
+
+    if (error) {
+      return { success: false, error: extraerMensajeSupabase(error) };
+    }
+
+    await registrarAccionAuditoria({
+      email: admin.email,
+      accion: "publicar_vista_catalogo",
+      tabla: "configuracion_tienda",
+      registroId: "1",
+      detalles: { version: nextVersion, preset: normalized.preset, nota },
+    });
+
+    revalidarTodo();
+    return {
+      success: true,
+      config: normalized,
+      version: nextVersion,
+      historial: nuevoHistorial,
+    };
+  } catch (err: unknown) {
+    return { success: false, error: extraerMensajeSupabase(err) };
+  }
+}
+
+export async function restaurarDefectoVistaCatalogoAction(): Promise<{
+  success: boolean;
+  config?: StorefrontConfig;
+  error?: string;
+}> {
+  const res = await publicarVistaCatalogoAction(
+    DEFAULT_STOREFRONT_CONFIG,
+    "Restauración a configuración por defecto"
+  );
+  return {
+    success: res.success,
+    config: res.config,
+    error: res.error,
+  };
 }
 
 export async function guardarEnConfiguracionTienda(

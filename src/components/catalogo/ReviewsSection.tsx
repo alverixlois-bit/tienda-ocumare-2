@@ -103,10 +103,10 @@ export function ReviewsSection() {
             <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
           </div>
           <div>
-            <h2 className="font-display font-extrabold text-base text-slate-900">
+            <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-slate-100">
               Opiniones Verificadas
             </h2>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               Comentarios reales de compradores en nuestra tienda
             </span>
           </div>
@@ -119,7 +119,7 @@ export function ReviewsSection() {
             setErrorForm(null);
             setExitoForm(null);
           }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-stone-50 border border-slate-200 text-xs font-bold text-[#064E3B] shadow-xs transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-stone-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#064E3B] dark:text-[#84CC16] shadow-xs transition-colors"
         >
           <MessageSquarePlus className="w-4 h-4" />
           <span>{mostrarForm ? "Cerrar formulario" : "Escribir opinión"}</span>
@@ -136,9 +136,9 @@ export function ReviewsSection() {
       {mostrarForm && (
         <form
           onSubmit={handleEnviar}
-          className="mb-6 p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4"
+          className="mb-6 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
         >
-          <h3 className="font-display font-bold text-sm text-slate-900">
+          <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
             Comparte tu experiencia de compra
           </h3>
 
@@ -226,12 +226,12 @@ export function ReviewsSection() {
           ))}
         </div>
       ) : resenas.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-white border border-dashed border-slate-200 text-center">
-          <Star className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-slate-700">
+        <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center">
+          <Star className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             Aún no hay opiniones publicadas
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Si ya realizaste un encargo, comparte tu experiencia real con el botón &ldquo;Escribir opinión&rdquo;.
           </p>
         </div>
@@ -240,7 +240,7 @@ export function ReviewsSection() {
           {resenas.map((r) => (
             <div
               key={r.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4"
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center gap-0.5">
@@ -250,25 +250,25 @@ export function ReviewsSection() {
                       className={`w-3.5 h-3.5 ${
                         i < r.calificacion
                           ? "text-amber-400 fill-amber-400"
-                          : "text-slate-200 fill-slate-200"
+                          : "text-slate-200 dark:text-slate-700 fill-slate-200 dark:fill-slate-700"
                       }`}
                     />
                   ))}
                 </div>
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                   &ldquo;{r.comentario}&rdquo;
                 </p>
               </div>
-              <div className="flex items-center gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <div className="w-8 h-8 rounded-full bg-[#064E3B] text-[#84CC16] text-xs font-black flex items-center justify-center shrink-0">
                   {r.nombre_cliente.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <span className="text-xs font-bold text-slate-900 block truncate">
+                  <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
                     {r.nombre_cliente}
                   </span>
                   {r.ciudad && (
-                    <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
                       {r.ciudad}
                     </span>

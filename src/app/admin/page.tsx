@@ -22,6 +22,7 @@ import {
   Users,
   FileSpreadsheet,
   FileDown,
+  LayoutTemplate,
 } from "lucide-react";
 import { CentroMandoTab } from "@/components/admin/CentroMandoTab";
 import { BifurcatedChatTab } from "@/components/admin/BifurcatedChatTab";
@@ -34,6 +35,7 @@ import { ReceivablesTab } from "@/components/admin/ReceivablesTab";
 import { OrdersTab } from "@/components/admin/OrdersTab";
 import { CustomersTab } from "@/components/admin/CustomersTab";
 import { SettingsGatewayTab } from "@/components/admin/SettingsGatewayTab";
+import { VistaCatalogoTab } from "@/components/admin/VistaCatalogoTab";
 import { AuditTab } from "@/components/admin/AuditTab";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 import { BcvRateModal } from "@/components/admin/BcvRateModal";
@@ -56,6 +58,7 @@ type AdminTabId =
   | "categorias"
   | "caja_finanzas"
   | "cuentas_cobrar"
+  | "vista_catalogo"
   | "ajustes_gateway"
   | "auditoria";
 
@@ -167,6 +170,7 @@ export default function UnifiedAdminMasterSPA() {
     { id: "caja_finanzas", label: "Caja POS & Finanzas", icon: DollarSign },
     { id: "cuentas_cobrar", label: "Cuentas por Cobrar", icon: DollarSign },
     { id: "reportes_exportar", label: "Reportes & Exportar", icon: FileDown },
+    { id: "vista_catalogo", label: "Configuración de Vista Catálogo", icon: LayoutTemplate, badge: "En Vivo" },
     { id: "ajustes_gateway", label: "Configuración & Pagos", icon: Landmark },
     { id: "auditoria", label: "Auditoría & Errores", icon: History },
   ];
@@ -390,6 +394,9 @@ export default function UnifiedAdminMasterSPA() {
                 tasasMonedas={tasasMonedas}
                 showToast={showToast}
               />
+            )}
+            {activeTab === "vista_catalogo" && (
+              <VistaCatalogoTab showToast={showToast} />
             )}
             {activeTab === "ajustes_gateway" && (
               <SettingsGatewayTab onTasaUpdated={(nt) => setTasaBcv(nt)} showToast={showToast} />

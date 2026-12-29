@@ -4,6 +4,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extraerMensajeSupabase } from "./catalog.service";
+import type { StorefrontConfig } from "@/types/storefront-config";
+import { normalizarStorefrontConfig } from "@/lib/storefront-config";
 
 export const DEFAULT_STORE_NAME = "Encargos Boutique";
 export const DEFAULT_STORE_SLOGAN = "Importación Boutique Por Encargo con Abono 50%";
@@ -30,6 +32,8 @@ export interface TiendaConfigPublica {
   otros_metodos_pago: string;
   moneda_secundaria: string;
   tasas_monedas: Record<string, number>;
+  vista_catalogo_config: StorefrontConfig;
+  config_version: number;
   updated_at: string | null;
 }
 
@@ -77,6 +81,8 @@ export async function obtenerConfiguracionPublica(
           data.tasas_monedas && typeof data.tasas_monedas === "object"
             ? data.tasas_monedas
             : { VES: Number(data.tasa_bcv) || 896.12 },
+        vista_catalogo_config: normalizarStorefrontConfig(data.vista_catalogo_config),
+        config_version: Number(data.config_version) || 1,
         updated_at: data.updated_at || null,
       },
       error: null,
